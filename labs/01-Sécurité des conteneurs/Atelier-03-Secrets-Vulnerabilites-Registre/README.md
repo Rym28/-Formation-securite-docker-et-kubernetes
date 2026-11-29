@@ -20,6 +20,22 @@
 
 ---
 
+### Le fil rouge — Campus Summer Portal
+
+Le portail « Horizon Stages » de l'Université Horizon publie des offres de stage et reçoit des candidatures. Le navigateur appelle le **frontend NGINX**, qui relaie `/api/*` et `/actuator/*` vers le **backend Spring Boot** ; le backend lit et écrit dans **PostgreSQL**.
+
+| Composant | Image (compose d'origine) | Port conteneur | Publié sur l'hôte |
+| :--- | :--- | :--- | :--- |
+| Frontend | `nginxinc/nginx-unprivileged:1.27-alpine` | 8080 | `0.0.0.0:8081` |
+| Backend | construite depuis `backend/Dockerfile` (runtime `eclipse-temurin:21-jre`) | 8080 | `0.0.0.0:8080` |
+| PostgreSQL | `postgres:16-alpine` | 5432 | `0.0.0.0:5432` |
+| pgAdmin | `dpage/pgadmin4:latest` | 80 | `0.0.0.0:5050` |
+| Prometheus | `prom/prometheus:latest` | 9090 | `0.0.0.0:9090` |
+
+**Au départ de cet atelier** (état préparé par `scripts/starter/`) : les images `1.1.0` durcies (non-root, épinglées par digest) et la pile durcie tournent. Il reste des mots de passe « PROVISOIRE » en clair dans le compose, des dépendances vulnérables, et aucune publication maîtrisée. Tu sors ici les **secrets** de l'image, tu analyses les **vulnérabilités** et tu publies dans un **registre privé**.
+
+---
+
 ## Étape 0 — Préparer l'environnement (≈ 5 min)
 
 **Objectif :** repartir de l'état de fin de l'atelier 02 (images et pile durcies), que tu aies fait cet atelier ou non, et disposer de Trivy.
@@ -28,7 +44,7 @@ Le dossier `scripts/starter/` de l'atelier recrée ce point de départ :
 
 | Fichier | Contenu |
 | :--- | :--- |
-| `01-installer-prerequis.sh` | Vérifie les outils de base de `bootstrap` (Docker, Docker Compose, `git`, `jq`, `curl`, `ss`) et l'accès au démon Docker ; installe `openssl` s'il manque et **Trivy 0.58.1**, en version épinglée et après vérification de l'empreinte SHA-256 de l'archive. Un outil déjà présent dans la bonne version est sauté. |
+| `01-installer-prerequis.sh` | Vérifie les outils de base de `bootstrap` (Docker, Docker Compose, `git`, `jq`, `curl`, `ss`) et l'accès au démon Docker ; installe `openssl` s'il manque et **Trivy 0.76.2**, en version épinglée et après vérification de l'empreinte SHA-256 de l'archive. Un outil déjà présent dans la bonne version est sauté. |
 | `02-preparer-environnement.sh` | Arrête les piles campus-app, supprime les artefacts de démonstration de cet atelier, **sauvegarde** ton ancien `~/campus-app` dans `~/campus-app.sauvegarde-<date>`, recrée une copie fraîche de campus-app, range les Dockerfiles d'origine dans `securite/origine/`, construit `campus-backend:1.0.0` et `campus-frontend:1.0.0`, applique les fichiers durcis de l'atelier 02, calcule sur ta machine les digests des images de base, construit `campus-backend:1.1.0` et `campus-frontend:1.1.0`, puis démarre la pile durcie. |
 | `fichiers/backend/Dockerfile`, `fichiers/frontend/Dockerfile` | Dockerfiles durcis de l'atelier 02, avec des marqueurs `<DIGEST_…>` remplacés par le script. |
 | `fichiers/backend/.dockerignore` | Exclusions du contexte de build backend. |
@@ -44,7 +60,7 @@ bash scripts/starter/02-preparer-environnement.sh
 cd ~/campus-app
 ```
 
-Résultat attendu : `Version: 0.58.1` pour Trivy, les 3 services de la pile durcie démarrés (`postgres` et `campus-backend` en `healthy`), les 4 images `campus-backend:1.0.0`, `campus-backend:1.1.0`, `campus-frontend:1.0.0`, `campus-frontend:1.1.0`, et la dernière ligne `==> Environnement prêt pour l'atelier 03`.
+Résultat attendu : `Version: 0.76.2` pour Trivy, les 3 services de la pile durcie démarrés (`postgres` et `campus-backend` en `healthy`), les 4 images `campus-backend:1.0.0`, `campus-backend:1.1.0`, `campus-frontend:1.0.0`, `campus-frontend:1.1.0`, et la dernière ligne `==> Environnement prêt pour l'atelier 03`.
 
 Définis enfin ton compte GitHub, utilisé à l'exercice 3 (à refaire dans chaque nouveau terminal) :
 
@@ -266,10 +282,16 @@ Tu dois retrouver le pilote `org.postgresql:postgresql` en 42.6.0 (CVE-2024-1597
 # 1. Supprimer les versions forcées : le parent Spring Boot gère des versions cohérentes et maintenues
 sed -i '/<artifactId>micrometer-registry-prometheus<\/artifactId>/{n;/<version>/d}' backend/pom.xml
 sed -i '/<artifactId>postgresql<\/artifactId>/{n;/<version>/d}' backend/pom.xml
-# 2. Monter le parent Spring Boot sur la dernière version corrective de la branche supportée (3.5.16)
+# 2. Monter le parent Spring Boot sur la dernière version corrective de la branche 3.5 (3.5.16)
 sed -i '0,/<version>3.2.4<\/version>/s//<version>3.5.16<\/version>/' backend/pom.xml
+# 3. Spring Boot 3.5 n'a plus de version gratuite après la 3.5.16 : surcharger les bibliothèques
+#    qu'il embarque et dont un correctif est sorti depuis (propriétés prévues par Spring Boot)
+sed -i 's#<properties>#<properties>\n    <tomcat.version>10.1.62</tomcat.version>\n    <jackson-bom.version>2.21.9</jackson-bom.version>\n    <postgresql.version>42.7.15</postgresql.version>#' backend/pom.xml
 grep -n -A1 'spring-boot-starter-parent' backend/pom.xml
+sed -n '/<properties>/,/<\/properties>/p' backend/pom.xml
 ```
+
+> **💡 Pourquoi surcharger ?** Un parent Spring Boot fixe des versions cohérentes pour des dizaines de bibliothèques. Quand sa branche n'est plus maintenue gratuitement (c'est le cas de la 3.5 après la 3.5.16), les correctifs de Tomcat, Jackson ou du pilote PostgreSQL continuent de sortir, mais le parent ne les intègre plus. Spring Boot prévoit pour cela des propriétés (`tomcat.version`, `jackson-bom.version`, `postgresql.version`…) qui remplacent une version gérée **sans** la forcer dépendance par dépendance. C'est une mesure transitoire : la vraie correction est la migration vers une branche maintenue (Spring Boot 4), à planifier.
 
 Reconstruis la 1.1.0 (le téléchargement des nouvelles dépendances prend quelques minutes) et rescanne :
 
@@ -280,6 +302,8 @@ echo "ID avant : $(cat /tmp/id-avant)  —  ID après : $(docker images -q campu
 trivy image --quiet --severity CRITICAL,HIGH --ignore-unfixed campus-backend:1.1.0
 ```
 
+> Résultat attendu (constaté le 29/11/2026) : plus aucune vulnérabilité sur Tomcat, Jackson ni le pilote PostgreSQL ; il reste deux CRITICAL sur `org.springframework:spring-webmvc` 6.2.19 (`CVE-2026-47884`, `CVE-2026-47890`), corrigées **seulement** dans Spring Framework 7 (Spring Boot 4). Tu les traiteras par une exception datée à l'étape 3. La liste exacte peut évoluer : de nouvelles CVE sont publiées chaque jour.
+
 > **💡 Note au passage :** tu viens de **réécrire le tag `1.1.0`** : même nom, contenu différent (l'ID a changé). Garde cette observation en tête pour l'exercice 3.
 
 > **❓ À toi de répondre**
@@ -288,7 +312,7 @@ trivy image --quiet --severity CRITICAL,HIGH --ignore-unfixed campus-backend:1.1
 <details>
 <summary><strong>💡 Indice : le build Maven échoue</strong></summary>
 
-Vérifie d'abord que les trois `sed` ont bien agi : `grep -n -A1 'spring-boot-starter-parent' backend/pom.xml` doit afficher `3.5.16`, et `grep -n '42.6.0\|1.12.4' backend/pom.xml` ne doit plus rien renvoyer. Si tu avais déjà modifié le `pom.xml` à la main, le `sed` du parent ne trouve plus `3.2.4` : corrige la version avec `nano backend/pom.xml`. Une erreur de téléchargement (`Could not transfer artifact`) indique un problème réseau passager : relance le build.
+Vérifie d'abord que les `sed` ont bien agi : `grep -n -A1 'spring-boot-starter-parent' backend/pom.xml` doit afficher `3.5.16`, et `grep -n '42.6.0\|1.12.4' backend/pom.xml` ne doit plus rien renvoyer. Si tu avais déjà modifié le `pom.xml` à la main, le `sed` du parent ne trouve plus `3.2.4` : corrige la version avec `nano backend/pom.xml`. Une erreur de téléchargement (`Could not transfer artifact`) indique un problème réseau passager : relance le build.
 
 </details>
 
@@ -322,18 +346,24 @@ Chaque échec de `trivy config` porte un identifiant (`DSxxx`) et un titre. Comp
 
 </details>
 
-Si une CVE CRITICAL subsiste sans correctif applicable à court terme, **ne baisse pas le seuil** : documente une exception datée dans `.trivyignore`, à la racine du dépôt :
+La 1.1.0 est encore bloquée par les deux CVE de Spring MVC : leur correctif n'existe que dans Spring Boot 4, une migration qui ne se fait pas en un jour. **Ne baisse pas le seuil** : documente une exception datée dans `.trivyignore`, à la racine du dépôt, puis rejoue la porte :
 
 ```bash
 cat > ~/campus-app/.trivyignore << 'EOF'
 # Exceptions acceptées — format : <ID> exp:<AAAA-MM-JJ>
 # Chaque ligne DOIT être précédée de : composant, justification, mesure compensatoire, approbateur.
-# Exemple (factice, à supprimer) :
-# Composant : exemple-lib 1.2.3 — Justification : code vulnérable non appelé par campus-backend
-# Mesure compensatoire : endpoint non exposé — Approbateur : RSSI — Revue : à l'expiration
-# CVE-0000-00000 exp:2026-12-31
+
+# Composant : org.springframework:spring-webmvc 6.2.19 (Spring Boot 3.5.16, dernière version libre de la branche)
+# Justification : correctif publié uniquement en Spring Framework 7.0.9 (Spring Boot 4) ; migration planifiée
+# Mesure compensatoire : backend non exposé directement (accès par le frontend seulement), rescan quotidien
+# Approbateur : responsable sécurité — Revue : à l'expiration
+CVE-2026-47884 exp:2027-01-31
+CVE-2026-47890 exp:2027-01-31
 EOF
+trivy image --quiet --severity CRITICAL --ignore-unfixed --exit-code 1 campus-backend:1.1.0; echo "1.1.0 -> code $?"
 ```
+
+> Résultat attendu : `1.1.0 -> code 0`. Si d'autres CVE CRITICAL apparaissent le jour de la formation, applique la même démarche : correctif s'il existe (version surchargée), sinon exception justifiée et datée.
 
 > **⚠️** Une exception sans date d'expiration devient une faille permanente. Trivy ignore automatiquement une ligne dont la date `exp:` est dépassée : la CVE redevient bloquante.
 
@@ -449,7 +479,7 @@ docker logout ghcr.io
 
 ## Et pour l'atelier suivant ?
 
-L'[atelier 04](../Atelier-04-Pipeline-Politique-Images/README.md) met ta copie de campus-app sous Git, dans un dépôt GitHub privé, et y ajoute un pipeline build → scan bloquant → push par digest. Il repart de son propre `scripts/starter/`, qui recrée l'état de fin de cet atelier (Dockerfile durci, `pom.xml` en Spring Boot `3.5.16`, `.trivyignore`, `.gitignore` qui exclut `secrets/`, compose sécurisé sans mot de passe en clair) en sauvegardant ton `~/campus-app` et en reprenant ton `securite/RISQUES.md`. Tu peux donc garder ton travail en place. Le package `campus-backend` sur GHCR est facultatif : l'atelier 04 l'autorise à recevoir les publications du pipeline s'il existe.
+L'[atelier 04](../Atelier-04-Scans-Images-CI-CD/README.md) met ta copie de campus-app sous Git, dans un dépôt GitHub privé, et y ajoute un pipeline build → scan bloquant → push par digest. Il repart de son propre `scripts/starter/`, qui recrée l'état de fin de cet atelier (Dockerfile durci, `pom.xml` en Spring Boot `3.5.16`, `.trivyignore`, `.gitignore` qui exclut `secrets/`, compose sécurisé sans mot de passe en clair) en sauvegardant ton `~/campus-app` et en reprenant ton `securite/RISQUES.md`. Tu peux donc garder ton travail en place. Le package `campus-backend` sur GHCR est facultatif : l'atelier 04 l'autorise à recevoir les publications du pipeline s'il existe.
 
 Le jeton classique `ghcr-atelier03` ne sert plus : le pipeline publiera avec le jeton éphémère du job. Tu peux le **révoquer dès maintenant** sur GitHub (**Settings → Developer settings → Personal access tokens**).
 

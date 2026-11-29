@@ -1,0 +1,229 @@
+# ==============================================================================
+# Atelier 08 — Doublures de test de campus-app dans campus-prod
+# ------------------------------------------------------------------------------
+# Ce ne sont PAS les vrais composants : trois petits serveurs BusyBox (httpd) qui
+# écoutent sur les ports de campus-app et portent les MÊMES labels que le chart
+# (app.kubernetes.io/name: campus-frontend | campus-backend | campus-postgres).
+# Ils servent de cibles aux tests de flux de scripts/verifier-modele.sh : tes
+# NetworkPolicies les sélectionnent exactement comme elles sélectionneraient
+# l'application réelle.
+#
+# Conformes au profil Pod Security restricted et aux contraintes Gatekeeper de
+# l'atelier (tag épinglé, requests/limits) : s'ils sont refusés, lis le message.
+# À appliquer APRÈS la création du namespace campus-prod :
+#   kubectl apply -f manifests/doublures-campus-prod.yaml
+# ==============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: campus-frontend
+  namespace: campus-prod
+  labels:
+    app.kubernetes.io/name: campus-frontend
+    app.kubernetes.io/part-of: campus-doublures
+spec:
+  selector:
+    app.kubernetes.io/name: campus-frontend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: campus-frontend
+  namespace: campus-prod
+  labels:
+    app.kubernetes.io/name: campus-frontend
+    app.kubernetes.io/part-of: campus-doublures
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: campus-frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: campus-frontend
+        app.kubernetes.io/part-of: campus-doublures
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: doublure
+          image: busybox:1.36.1
+          command: ["sh", "-c", "echo 'doublure campus-frontend' > /www/index.html && exec httpd -f -p 8080 -h /www"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          volumeMounts:
+            - name: www
+              mountPath: /www
+      volumes:
+        - name: www
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: campus-backend
+  namespace: campus-prod
+  labels:
+    app.kubernetes.io/name: campus-backend
+    app.kubernetes.io/part-of: campus-doublures
+spec:
+  selector:
+    app.kubernetes.io/name: campus-backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: campus-backend
+  namespace: campus-prod
+  labels:
+    app.kubernetes.io/name: campus-backend
+    app.kubernetes.io/part-of: campus-doublures
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: campus-backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: campus-backend
+        app.kubernetes.io/part-of: campus-doublures
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: doublure
+          image: busybox:1.36.1
+          # Port 8080 : API et métriques (/actuator/prometheus) du vrai backend
+          command: ["sh", "-c", "echo 'doublure campus-backend' > /www/index.html && exec httpd -f -p 8080 -h /www"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          volumeMounts:
+            - name: www
+              mountPath: /www
+      volumes:
+        - name: www
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: campus-postgres
+  namespace: campus-prod
+  labels:
+    app.kubernetes.io/name: campus-postgres
+    app.kubernetes.io/part-of: campus-doublures
+spec:
+  selector:
+    app.kubernetes.io/name: campus-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: campus-postgres
+  namespace: campus-prod
+  labels:
+    app.kubernetes.io/name: campus-postgres
+    app.kubernetes.io/part-of: campus-doublures
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: campus-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: campus-postgres
+        app.kubernetes.io/part-of: campus-doublures
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: doublure
+          image: busybox:1.36.1
+          # Un simple écouteur TCP sur 5432 : les tests ne vérifient que l'ouverture de la connexion
+          command: ["sh", "-c", "echo 'doublure campus-postgres' > /www/index.html && exec httpd -f -p 5432 -h /www"]
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            tcpSocket:
+              port: 5432
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          volumeMounts:
+            - name: www
+              mountPath: /www
+      volumes:
+        - name: www
+          emptyDir: {}

@@ -176,7 +176,7 @@ Write-Step 6 "Cluster kubeadm : init du control plane, Calico, join des workers"
 if ($LASTEXITCODE -ne 0) { Stop-Script "Copie des scripts vers k8s-control impossible." }
 $null = Invoke-Node $CtrlIp 'sed -i ''s/\r$//'' /tmp/init-control-plane.sh /tmp/setup-addons.sh'
 
-if ((Invoke-Node $CtrlIp "test -f /etc/kubernetes/admin.conf && echo '   Control plane deja initialise.' || bash /tmp/init-control-plane.sh") -ne 0) {
+if ((Invoke-Node $CtrlIp "bash /tmp/init-control-plane.sh") -ne 0) {
   Stop-Script "kubeadm init a échoué sur k8s-control (voir la sortie ci-dessus)."
 }
 

@@ -1,0 +1,50 @@
+# Surcouche de durcissement du chart campus (ateliers 06 et 07) — aucun secret dans ce fichier
+# Ingress conservé (classe traefik, hôte campus.local) : c'est le point d'entrée des utilisateurs,
+# via l'Ingress Controller Traefik du cluster (NodePort 30080). backendDirect: false : tout passe
+# par le frontend (seul flux autorisé vers le backend par les NetworkPolicies ; /actuator n'est
+# plus routé directement vers le backend).
+ingress:
+  backendDirect: false
+
+backend:
+  serviceAccountName: campus-backend
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+frontend:
+  serviceAccountName: campus-frontend
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+database:
+  serviceAccountName: campus-postgres
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]

@@ -104,7 +104,7 @@ done
 curl -fs http://127.0.0.1:8081/api/departments >/dev/null \
   || { echo "ERREUR : l'API ne répond pas sur http://127.0.0.1:8081 (docker compose -f docker-compose.securise.yml logs)" >&2; exit 1; }
 echo "    pile durcie joignable sur http://127.0.0.1:8081"
-command -v trivy >/dev/null && echo "    $(trivy --version | head -1)" \
+command -v trivy >/dev/null && echo "    $(trivy --version | sed -n 1p)" \
   || echo "    ATTENTION : Trivy absent, lance 01-installer-prerequis.sh" >&2
 
 echo

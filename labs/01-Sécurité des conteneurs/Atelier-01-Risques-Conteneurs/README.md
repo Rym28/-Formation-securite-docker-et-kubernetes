@@ -1,6 +1,6 @@
 # Atelier 01 — Analyser les risques d'une architecture conteneurisée
 
-> **Module Dawan : 1 — Comprendre les risques et principes de sécurité des conteneurs** · **Objectifs visés : 1 et 2** · **Jour 1** · **Durée : ≈ 45 min**
+> **Module Dawan : 1 — Comprendre les risques et principes de sécurité des conteneurs** · **Objectifs visés : 1 et 2** · **Jour 1** · **Durée : ≈ 45 min** · 🎯 **Atelier fil rouge du Module 1**
 
 ## Objectifs pédagogiques
 
@@ -32,7 +32,7 @@ Le portail « Horizon Stages » de l'Université Horizon publie des offres de st
 
 Endpoints utiles : `GET /api/dashboard`, `GET /api/departments`, `GET /api/internships`, `GET|POST /api/applications`, `/actuator/health`, `/actuator/info`, `/actuator/prometheus`.
 
-Dans les ateliers 01 à 04, tu attaques puis durcis **l'image backend** (`campus-backend:1.0.0` → `campus-backend:1.1.0`), **l'exécution** de toute la pile (`docker-compose.securise.yml`) et **la chaîne de publication** (GHCR + GitHub Actions). Tout se passe en Docker sur l'EC2 de lab : pas de Kubernetes ici. Cet atelier-ci ne corrige rien : il **mesure** et **documente**.
+Dans les ateliers 01 à 05, tu attaques puis durcis **l'image backend** (`campus-backend:1.0.0` → `campus-backend:1.1.0`), **l'exécution** de toute la pile (`docker-compose.securise.yml`) et **la chaîne de publication** (GHCR + GitHub Actions). Tout se passe en Docker sur l'EC2 de lab : pas de Kubernetes ici. Cet atelier-ci ne corrige rien : il **mesure** et **documente**.
 
 ---
 

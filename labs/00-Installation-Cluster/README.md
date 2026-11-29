@@ -1,4 +1,4 @@
-# Atelier 01 : Installation du Cluster — De Minikube au cluster multi-nœuds Kubeadm
+# Atelier 00 : Installation du Cluster — De Minikube au cluster multi-nœuds Kubeadm
 
 ### Objectifs Pédagogiques :
 * **Installer** un cluster local mono-nœud avec **Minikube**.
@@ -51,7 +51,7 @@ Les ateliers se font **sur l'instance `bootstrap`** : ton poste n'a besoin que d
 | :--- | :--- | :--- |
 | Navigateur récent (Chrome, Firefox, Edge) | Console AWS, CloudShell, GitHub, Grafana | — |
 | Accès **AWS Academy Learner Lab** (invitation envoyée par le formateur) | Héberge `bootstrap` et le cluster | Bouton **Start Lab** accessible |
-| Compte **GitHub** personnel | Dépôt privé campus-app, GitHub Actions, registre GHCR (ateliers 03, 04, 10) | Connexion sur github.com |
+| Compte **GitHub** personnel | Dépôt privé campus-app, GitHub Actions, registre GHCR (ateliers 03, 04, 05, 11) | Connexion sur github.com |
 | Terminal SSH (facultatif) : terminal intégré de Windows 10+, macOS ou Linux, ou **MobaXterm** sous Windows | Ouvrir plusieurs sessions sur `bootstrap` sans passer par CloudShell | `ssh -V` |
 | Éditeur de texte (facultatif) : **VS Code** | Lire les manifests et rédiger les livrables | — |
 | `kubectl` v1.30 (facultatif) | Piloter le cluster depuis ton poste (exercice 2, étape 7) | `kubectl version --client` |
@@ -62,10 +62,10 @@ Les ateliers se font **sur l'instance `bootstrap`** : ton poste n'a besoin que d
 
 | Outil | Version | Utilisé dans |
 | :--- | :--- | :--- |
-| Docker Engine, Buildx, Compose | dépôt officiel Docker | Ateliers 01 à 04, 13 |
-| `kubectl` | v1.30 | Ateliers 05 à 13 |
-| Helm | v3 | Ateliers 05 à 13 |
-| Terraform | dépôt HashiCorp | Atelier 08 (analyse statique uniquement) |
+| Docker Engine, Buildx, Compose | dépôt officiel Docker | Ateliers 01 à 05, 14 |
+| `kubectl` | v1.30 | Ateliers 06 à 14 |
+| Helm | v3 | Ateliers 06 à 14 |
+| Terraform | dépôt HashiCorp | Atelier 09 (analyse statique uniquement) |
 | AWS CLI | v2 | Exercice 2 |
 | `git`, `jq`, `curl`, `unzip` | paquets Ubuntu | Tous |
 
@@ -73,12 +73,13 @@ Les ateliers se font **sur l'instance `bootstrap`** : ton poste n'a besoin que d
 
 | Outil | Version | Rôle | Utilisé dans |
 | :--- | :--- | :--- | :--- |
-| **Trivy** | 0.58.1 | Scanner de vulnérabilités des images et des configurations | Ateliers 03, 04, 12, 13 |
-| **Kubesec** | 2.14.2 | Score de sécurité des manifests Kubernetes | Atelier 08 |
-| **Checkov** | 3.4.0 (environnement Python `~/.venv-securite`) | Analyse statique des manifests, charts Helm et Terraform | Atelier 08 |
-| **tfsec** | 1.28.14 | Analyse statique Terraform | Atelier 08 |
-| **Docker Bench for Security** | 1.6.0 | Audit CIS de l'hôte Docker | Atelier 13 |
-| `openssl`, `python3-venv` | paquets Ubuntu | Certificats (atelier 05), environnement de Checkov | Ateliers 05, 08 |
+| **Trivy** | 0.76.2 | Scanner de vulnérabilités des images et des configurations | Ateliers 03, 04, 05, 13, 14 |
+| **Kubesec** | 2.14.2 | Score de sécurité des manifests Kubernetes | Ateliers 09, 11 |
+| **Checkov** | 3.4.0 (environnement Python `~/.venv-securite`) | Analyse statique des manifests, charts Helm et Terraform | Ateliers 09, 11 |
+| **tfsec** | 1.28.14 | Analyse statique Terraform | Ateliers 09, 11 |
+| **Docker Bench for Security** | 1.6.0 | Audit CIS de l'hôte Docker | Atelier 14 |
+| **Hadolint** | 2.15.1 (image `hadolint/hadolint:v2.15.1`) | Analyse statique des Dockerfiles | Ateliers 04, 05, 11 |
+| `openssl`, `python3-venv` | paquets Ubuntu | Certificats (atelier 06), environnement de Checkov | Ateliers 06, 09, 11 |
 
 Rien à installer ici : chaque atelier est **indépendant**. Son Étape 0 lance `scripts/starter/01-installer-prerequis.sh`, qui installe les outils dont il a besoin (versions épinglées, empreintes SHA-256 vérifiées, sans effet si déjà présents), puis `02-preparer-environnement.sh`, qui prépare son point de départ. Les composants du cluster (Gatekeeper, Loki, kube-prometheus-stack, Falco, kube-bench) sont installés par les ateliers qui les utilisent, avec une version de chart épinglée. Cet atelier 00 ne prépare que le cluster.
 
@@ -470,4 +471,4 @@ Résultat attendu : les 3 nœuds `Ready` (comptez 1 à 2 minutes après le redé
 
 ---
 
-👉 Rendez-vous à l'[Atelier 01 — Analyser les risques d'une architecture conteneurisée](../01-Risques-Conteneurs/README.md) (sommaire : [labs/README.md](../README.md)).
+👉 Rendez-vous à l'[Atelier 01 — Analyser les risques d'une architecture conteneurisée](../01-S%C3%A9curit%C3%A9%20des%20conteneurs/Atelier-01-Risques-Conteneurs/README.md) (sommaire : [labs/README.md](../README.md)).

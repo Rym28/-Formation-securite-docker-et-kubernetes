@@ -1,6 +1,0 @@
-# Exceptions acceptées — format : <ID> exp:<AAAA-MM-JJ>
-# Chaque ligne DOIT être précédée de : composant, justification, mesure compensatoire, approbateur.
-# Exemple (factice, à supprimer) :
-# Composant : exemple-lib 1.2.3 — Justification : code vulnérable non appelé par campus-backend
-# Mesure compensatoire : endpoint non exposé — Approbateur : RSSI — Revue : à l'expiration
-# CVE-0000-00000 exp:2026-12-31

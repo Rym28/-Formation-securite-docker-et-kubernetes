@@ -1,0 +1,47 @@
+# Surcouche de durcissement du chart campus (ateliers 06 à 08) — aucun secret dans ce fichier
+ingress:
+  backendDirect: false     # tout passe par le frontend, qui relaie /api
+  enabled: true            # Ingress Controller Traefik de l'atelier 00 (classe traefik, hôte campus.local)
+
+backend:
+  serviceAccountName: campus-backend
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+frontend:
+  serviceAccountName: campus-frontend
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+database:
+  serviceAccountName: campus-postgres
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]

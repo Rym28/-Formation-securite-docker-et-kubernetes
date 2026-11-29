@@ -20,6 +20,22 @@
 
 ---
 
+### Le fil rouge — Campus Summer Portal
+
+Le portail « Horizon Stages » de l'Université Horizon publie des offres de stage et reçoit des candidatures. Le navigateur appelle le **frontend NGINX**, qui relaie `/api/*` et `/actuator/*` vers le **backend Spring Boot** ; le backend lit et écrit dans **PostgreSQL**.
+
+| Composant | Image (compose d'origine) | Port conteneur | Publié sur l'hôte |
+| :--- | :--- | :--- | :--- |
+| Frontend | `nginxinc/nginx-unprivileged:1.27-alpine` | 8080 | `0.0.0.0:8081` |
+| Backend | construite depuis `backend/Dockerfile` (runtime `eclipse-temurin:21-jre`) | 8080 | `0.0.0.0:8080` |
+| PostgreSQL | `postgres:16-alpine` | 5432 | `0.0.0.0:5432` |
+| pgAdmin | `dpage/pgadmin4:latest` | 80 | `0.0.0.0:5050` |
+| Prometheus | `prom/prometheus:latest` | 9090 | `0.0.0.0:9090` |
+
+**Au départ de cet atelier** (état préparé par `scripts/starter/`) : la pile d'origine tourne et ta liste de risques `securite/RISQUES.md` (atelier 01) est en place. Le backend s'exécute toujours en root dans une image complète. Tu durcis ici **l'image backend** (`1.0.0` → `1.1.0`) puis **l'exécution** de toute la pile (`docker-compose.securise.yml`).
+
+---
+
 ## Étape 0 — Préparer l'environnement (≈ 5 min)
 
 **Objectif :** repartir de l'état de fin de l'atelier 01 (pile d'origine démarrée, image de référence, gabarit de risques), que tu aies fait cet atelier ou non.

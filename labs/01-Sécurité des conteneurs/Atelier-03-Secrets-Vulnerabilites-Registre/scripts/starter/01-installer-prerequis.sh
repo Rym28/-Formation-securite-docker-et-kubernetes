@@ -5,7 +5,7 @@
 # Outils de base attendus (installés par bootstrap-ec2.sh, atelier 00) :
 # Docker, Docker Compose, git, jq, curl, ss. Ajouts de cet atelier :
 #   - openssl (paquet Ubuntu) : génération du secret de la base ;
-#   - Trivy 0.58.1 : version épinglée et vérifiée par empreinte SHA-256.
+#   - Trivy 0.76.2 : version épinglée et vérifiée par empreinte SHA-256.
 #     Un outil de sécurité téléchargé sans vérification est lui-même un risque
 #     de chaîne d'approvisionnement.
 # Relançable : un outil déjà présent dans la bonne version est sauté.
@@ -13,7 +13,7 @@
 # ==============================================================================
 set -euo pipefail
 
-TRIVY_VERSION=0.58.1
+TRIVY_VERSION=0.76.2
 
 MANQUE=0
 verifier() {
@@ -76,7 +76,7 @@ else
   tar -xzf "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" trivy
   sudo install -m 0755 trivy /usr/local/bin/trivy
   cd - >/dev/null
-  echo "    installé : $(trivy --version | head -1)"
+  echo "    installé : $(trivy --version | sed -n 1p)"
 fi
 
 echo "==> Espace disque"

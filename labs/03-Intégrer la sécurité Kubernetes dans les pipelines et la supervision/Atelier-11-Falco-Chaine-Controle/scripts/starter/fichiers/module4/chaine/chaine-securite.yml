@@ -1,0 +1,56 @@
+# VOLONTAIREMENT NON SÉCURISÉ — démonstration (atelier 11, Exercice 4)
+# Pipeline « naïf » tel qu'on le trouve souvent : il construit, publie et déploie
+# sans aucun contrôle. Ne pas l'exécuter tel quel : à compléter et corriger selon
+# le cahier des charges de l'Exercice 4.
+name: Chaine de controle campus
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions: write-all
+
+jobs:
+  code:
+    name: 1. Code (tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build et tests Maven
+        run: mvn -B -f backend/pom.xml verify
+
+  image:
+    name: 2. Build et publication de l'image
+    needs: [code]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@main
+      - name: Build
+        run: docker build -t "ghcr.io/${GITHUB_REPOSITORY,,}/backend:latest" backend
+      - name: Publication
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "ghcr.io/${GITHUB_REPOSITORY,,}/backend:latest"
+
+  deploiement:
+    name: 3. Deploiement direct en production
+    needs: [image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@main
+      - name: helm upgrade avec le kubeconfig administrateur
+        env:
+          KUBECONFIG_ADMIN: ${{ secrets.KUBECONFIG_ADMIN }}
+        run: |
+          echo "$KUBECONFIG_ADMIN" > kubeconfig
+          helm upgrade campus campus-chart -n campus --kubeconfig kubeconfig \
+            --set backend.image.repository="ghcr.io/${GITHUB_REPOSITORY,,}/backend" \
+            --set backend.image.tag=latest \
+            --set database.credentials.password=campus_secure_password

@@ -58,7 +58,7 @@ ok "Connecté : $(aws sts get-caller-identity --query Arn --output text)"
 existing="$(aws ec2 describe-instances \
   --filters "Name=tag:Name,Values=${NAME}" "Name=tag:Project,Values=${PROJECT_TAG}" \
             "Name=instance-state-name,Values=pending,running,stopping,stopped" \
-  --query "Reservations[].Instances[].[InstanceId,State.Name]" --output text | head -n 1)"
+  --query "Reservations[].Instances[].[InstanceId,State.Name]" --output text | sed -n 1p)"
 ID="$(echo "$existing" | awk '{print $1}')"
 STATE="$(echo "$existing" | awk '{print $2}')"
 VPC_ID="$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query "Vpcs[0].VpcId" --output text)"

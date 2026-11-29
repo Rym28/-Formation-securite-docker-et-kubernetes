@@ -154,7 +154,8 @@ scp "${SSH_OPTS[@]}" "${SCRIPT_DIR}/init-control-plane.sh" "${SCRIPT_DIR}/setup-
   || die "Copie des scripts vers k8s-control impossible."
 node "$CTRL_IP" "sed -i 's/\r$//' /tmp/init-control-plane.sh /tmp/setup-addons.sh"
 
-node "$CTRL_IP" "test -f /etc/kubernetes/admin.conf && echo '   Control plane deja initialise.' || bash /tmp/init-control-plane.sh" \
+# init-control-plane.sh est relançable : kubeadm init sauté si déjà fait, Calico toujours appliqué
+node "$CTRL_IP" "bash /tmp/init-control-plane.sh" \
   || die "kubeadm init a échoué sur k8s-control (voir la sortie ci-dessus)."
 
 JOIN="$(node "$CTRL_IP" "sudo kubeadm token create --print-join-command" | tail -n 1 | tr -d '\r')"

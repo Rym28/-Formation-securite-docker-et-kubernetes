@@ -176,9 +176,9 @@ chmod 0755 /usr/local/bin/cluster-create /usr/local/bin/cluster-stop /usr/local/
 step 6 "Vérification des outils et du rôle IAM"
 # ------------------------------------------------------------------------------
 docker --version
-kubectl version --client | head -n 1
+kubectl version --client | sed -n 1p
 minikube version --short
-terraform version | head -n 1
+terraform version | sed -n 1p
 aws --version
 helm version --short
 

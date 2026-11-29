@@ -1,0 +1,9 @@
+# Exceptions acceptées — format : <ID> exp:<AAAA-MM-JJ>
+# Chaque ligne DOIT être précédée de : composant, justification, mesure compensatoire, approbateur.
+
+# Composant : org.springframework:spring-webmvc 6.2.19 (Spring Boot 3.5.16, dernière version libre de la branche)
+# Justification : correctif publié uniquement en Spring Framework 7.0.9 (Spring Boot 4) ; migration planifiée
+# Mesure compensatoire : backend non exposé directement (accès par le frontend seulement), rescan quotidien
+# Approbateur : responsable sécurité — Revue : à l'expiration
+CVE-2026-47884 exp:2027-01-31
+CVE-2026-47890 exp:2027-01-31

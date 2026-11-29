@@ -17,6 +17,7 @@ Il permet à l’Université Horizon de :
 
 - `backend/` : API Spring Boot, Actuator, endpoint Prometheus, accès PostgreSQL
 - `frontend/` : site statique servi par NGINX avec appels AJAX vers le backend
+- `notifier/` : service Flask de notifications par e-mail (simulées) ; son `Dockerfile` est **volontairement non sécurisé** (atelier 04, fil rouge du Module 2)
 - `prometheus/` : configuration de Prometheus local pour la boucle de validation
 - `pgadmin/` : configuration préchargée pour lire la base locale
 

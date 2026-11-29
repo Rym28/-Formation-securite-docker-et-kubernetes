@@ -1,0 +1,18 @@
+# VOLONTAIREMENT NON SÉCURISÉ — contexte hérité (atelier 14) : droit d'édition laissé « temporairement »
+# par l'ancien prestataire pour « déboguer depuis le pod ». Le ServiceAccount default (monté dans tous
+# les pods du chart d'origine) peut lire les Secrets et créer des pods dans tout le namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: prestataire-debug
+  namespace: campus-legacy
+  annotations:
+    campus.example/origine: "ancien prestataire — ticket de retrait jamais traité"
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: campus-legacy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit

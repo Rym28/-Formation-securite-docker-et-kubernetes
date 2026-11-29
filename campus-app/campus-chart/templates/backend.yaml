@@ -48,6 +48,14 @@ spec:
                   key: POSTGRES_PASSWORD
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
+          # Spring Boot démarre en 60 s environ avec 0,5 CPU : la startupProbe lui laisse jusqu'à 180 s,
+          # et les sondes liveness/readiness ne commencent qu'une fois le démarrage terminé.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
