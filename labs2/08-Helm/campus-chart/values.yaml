@@ -1,0 +1,56 @@
+# ==============================================================================
+# Valeurs par défaut du chart du Campus Summer Portal
+# ------------------------------------------------------------------------------
+# Chaque valeur peut être remplacée à l'installation :
+#   --set backend.replicaCount=3        (une valeur)
+#   -f values-recette.yaml              (un fichier de valeurs)
+# ==============================================================================
+
+# Étiquettes communes (voir templates/_helpers.tpl)
+environment: recette
+
+# 1. Base de données PostgreSQL (développement : volume emptyDir)
+database:
+  image: postgres:16-alpine
+  name: campus
+  username: campus
+  # Valeur de démonstration : en production, passez-la avec --set, jamais dans Git
+  password: CampusHelm2026!
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+# 2. API Spring Boot
+backend:
+  replicaCount: 2
+  image:
+    repository: regaieg/campus
+    tag: backend-1.0.0
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# 3. Frontend Nginx
+frontend:
+  replicaCount: 2
+  image:
+    repository: regaieg/campus
+    tag: frontend-1.0.0
+  service:
+    type: NodePort
+    nodePort: 30090              # 30088 : campus-dev ; 30089 : campus-prod (Atelier 09)
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi

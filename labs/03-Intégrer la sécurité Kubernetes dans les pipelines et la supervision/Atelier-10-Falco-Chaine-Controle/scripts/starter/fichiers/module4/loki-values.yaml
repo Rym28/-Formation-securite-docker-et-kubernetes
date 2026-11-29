@@ -1,0 +1,13 @@
+# Loki + Promtail, sans Grafana (celui de kube-prometheus-stack suffit)
+# Ressources limitées : Loki, kube-prometheus-stack et Falco partagent 3 nœuds de lab
+grafana:
+  enabled: false
+loki:
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 768Mi}
+promtail:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 192Mi}

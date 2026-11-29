@@ -1,0 +1,70 @@
+# ==============================================================================
+# Atelier 05 - Exercice 6 : sauvegarde planifiée de la base du Campus
+# ------------------------------------------------------------------------------
+# Reprise du CronJob de l'Atelier 03 (exercice 5), cette fois :
+# - identifiants lus dans le Secret campus-db-credentials (plus de mot de passe en clair) ;
+# - sauvegardes horodatées écrites sur le PVC campus-sauvegardes : elles survivent aux pods.
+# ==============================================================================
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: campus-sauvegarde
+  labels:
+    app: campus-sauvegarde
+spec:
+  schedule: "*/2 * * * *"          # toutes les 2 min pour l'atelier ; en production : "0 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata:
+      labels:
+        app: campus-sauvegarde     # recopiée sur chaque Job créé
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: campus-sauvegarde
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: campus-sauvegarde
+            image: postgres:16-alpine
+            command:
+            - sh
+            - -c
+            - >-
+              pg_dump -h postgres -U "$POSTGRES_USER" "$POSTGRES_DB"
+              | gzip > /sauvegardes/campus-$(date +%Y%m%d-%H%M%S).sql.gz
+              && ls -lh /sauvegardes
+            env:
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: campus-db-credentials
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: campus-db-credentials
+                  key: POSTGRES_USER
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: campus-db-credentials
+                  key: POSTGRES_PASSWORD
+            resources:
+              requests:
+                cpu: 50m
+                memory: 32Mi
+              limits:
+                cpu: 200m
+                memory: 64Mi
+            volumeMounts:
+            - name: sauvegardes
+              mountPath: /sauvegardes
+          volumes:
+          - name: sauvegardes
+            persistentVolumeClaim:
+              claimName: campus-sauvegardes

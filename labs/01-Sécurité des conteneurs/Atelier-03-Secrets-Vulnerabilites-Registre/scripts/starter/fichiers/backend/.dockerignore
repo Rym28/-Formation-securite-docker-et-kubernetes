@@ -1,0 +1,10 @@
+# Jamais dans le contexte de build
+.env
+*.env
+**/*.pem
+**/*.key
+secrets/
+.git
+target/
+*.md
+Dockerfile*

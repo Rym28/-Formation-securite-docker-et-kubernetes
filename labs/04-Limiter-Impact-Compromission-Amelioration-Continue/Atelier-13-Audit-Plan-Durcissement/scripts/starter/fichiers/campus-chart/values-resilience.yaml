@@ -1,0 +1,20 @@
+# Surcouche de résilience du chart campus (atelier 11) — s'ajoute à values-securise.yaml
+# 3 réplicas répartis sur les nœuds : la perte (ou la maintenance) d'un worker n'arrête pas le service
+backend:
+  replicaCount: 3
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: campus-backend
+frontend:
+  replicaCount: 3
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: campus-frontend

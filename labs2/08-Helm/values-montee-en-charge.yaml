@@ -1,0 +1,11 @@
+# ==============================================================================
+# Atelier 08 - Exercice 3 : valeurs de la montée en charge de la rentrée
+# ------------------------------------------------------------------------------
+# Seules les valeurs qui changent sont écrites ici : Helm les fusionne avec
+# celles de campus-chart/values.yaml.
+# ==============================================================================
+backend:
+  replicaCount: 3
+
+frontend:
+  replicaCount: 3

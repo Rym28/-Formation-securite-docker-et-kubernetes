@@ -1,0 +1,24 @@
+# OPTIONNEL — à appliquer seulement si kube-prometheus-stack tourne dans le namespace monitoring.
+# Ouvre la collecte de /actuator/prometheus sur le backend (modèle de l'atelier 07, appliqué au namespace campus).
+# Chaque flux ouvert est une décision documentée : sans Prometheus, n'applique pas ce fichier.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-depuis-prometheus
+  namespace: campus
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: campus-backend
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:                    # même élément que namespaceSelector : ET
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 8080

@@ -1,0 +1,13 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: podinfo
+  namespace: poc-gitops-p1
+spec:
+  to:
+    kind: Service
+    name: podinfo
+  port:
+    targetPort: http
+  tls:
+    termination: edge

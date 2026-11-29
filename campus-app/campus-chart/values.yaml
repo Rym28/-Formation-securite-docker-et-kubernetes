@@ -1,0 +1,71 @@
+# Valeurs par défaut pour le Chart Helm Campus Summer Portal
+
+global:
+  environment: "production"
+  partOf: "campus-summer-portal"
+  owner: "equipe-plateforme"
+
+# 1. Base de données PostgreSQL
+database:
+  enabled: true
+  image:
+    repository: postgres
+    tag: 16-alpine
+    pullPolicy: IfNotPresent
+  credentials:
+    database: campus
+    username: campus
+    password: campus_secure_password
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# 2. API Backend (Spring Boot)
+backend:
+  replicaCount: 2
+  image:
+    repository: regaieg/campus
+    tag: backend-1.0.0
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# 3. Frontend Web (NGINX)
+frontend:
+  replicaCount: 2
+  image:
+    repository: regaieg/campus
+    tag: frontend-1.0.0
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+# 4. Ingress
+ingress:
+  enabled: true
+  className: traefik
+  host: campus.local
+  # true (chart d'origine) : /api et /actuator sont routés directement vers le backend.
+  # false (configuration durcie) : tout passe par le frontend, seul point d'entrée exposé.
+  backendDirect: true
+  annotations: {}

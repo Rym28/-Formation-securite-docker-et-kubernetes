@@ -1,0 +1,80 @@
+# ==============================================================================
+# Atelier 05 - Exercice 7 : bases PostgreSQL de RECETTE en StatefulSet
+# ------------------------------------------------------------------------------
+# Deux bases indépendantes, une par équipe de recette du Campus.
+# Le StatefulSet donne à chaque pod :
+# - un nom stable et ordonné (campus-recette-0, campus-recette-1) ;
+# - une adresse DNS stable, grâce au Service « headless » (clusterIP: None) ;
+# - son PROPRE volume, créé dynamiquement depuis volumeClaimTemplates.
+# Pas de réplication entre les deux bases : en production, on confierait un
+# PostgreSQL répliqué à un opérateur (CloudNativePG, par exemple).
+# ==============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: campus-recette
+  labels:
+    app: campus-recette
+spec:
+  clusterIP: None                  # Service headless : pas d'IP virtuelle ni de répartition
+  selector:
+    app: campus-recette
+  ports:
+  - name: postgres
+    port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: campus-recette
+  labels:
+    app: campus-recette
+spec:
+  serviceName: campus-recette      # Service headless qui fournit les noms DNS des pods
+  replicas: 2
+  selector:
+    matchLabels:
+      app: campus-recette
+  template:
+    metadata:
+      labels:
+        app: campus-recette
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:16-alpine
+        ports:
+        - name: postgres
+          containerPort: 5432
+        envFrom:
+        - secretRef:
+            name: campus-db-credentials
+        env:
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        readinessProbe:            # le pod suivant n'est créé que lorsque celui-ci est prêt
+          exec:
+            command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        volumeMounts:
+        - name: donnees
+          mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:            # un PVC par pod : donnees-campus-recette-0, donnees-campus-recette-1
+  - metadata:
+      name: donnees
+      labels:
+        app: campus-recette
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 1Gi

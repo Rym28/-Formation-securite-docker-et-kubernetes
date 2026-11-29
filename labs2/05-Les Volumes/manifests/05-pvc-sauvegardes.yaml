@@ -1,0 +1,20 @@
+# ==============================================================================
+# Atelier 05 - Exercice 6 : volume des sauvegardes, provisionné DYNAMIQUEMENT
+# ------------------------------------------------------------------------------
+# Aucun PersistentVolume n'est créé à la main : la StorageClass par défaut
+# (local-path sur le cluster Kubeadm, standard sur Minikube) le fabrique dès
+# qu'un pod utilise ce PVC.
+# ==============================================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: campus-sauvegardes
+  labels:
+    app: campus-sauvegarde
+spec:
+  # Pas de storageClassName : la StorageClass marquée « (default) » est utilisée
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

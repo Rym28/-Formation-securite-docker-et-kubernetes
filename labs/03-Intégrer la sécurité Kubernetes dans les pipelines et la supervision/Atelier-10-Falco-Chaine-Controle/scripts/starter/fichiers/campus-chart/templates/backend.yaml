@@ -1,0 +1,99 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: campus-backend-config
+  labels:
+    {{- include "campus.labels" . | nindent 4 }}
+    app.kubernetes.io/name: campus-backend
+data:
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://campus-postgres:5432/{{ .Values.database.credentials.database }}"
+  SPRING_DATASOURCE_USERNAME: {{ .Values.database.credentials.username | quote }}
+  # Actuator : seulement health et prometheus, sans détails internes
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,prometheus"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOWDETAILS: "never"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: campus-backend
+  labels:
+    {{- include "campus.labels" . | nindent 4 }}
+    app.kubernetes.io/name: campus-backend
+    tier: backend
+spec:
+  replicas: {{ .Values.backend.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: campus-backend
+  template:
+    metadata:
+      labels:
+        {{- include "campus.labels" . | nindent 8 }}
+        app.kubernetes.io/name: campus-backend
+        tier: backend
+    spec:
+      {{- with .Values.backend.serviceAccountName }}
+      serviceAccountName: {{ . }}
+      automountServiceAccountToken: false
+      {{- end }}
+      {{- with .Values.backend.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: backend
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.backend.service.port }}
+              name: http
+          envFrom:
+            - configMapRef:
+                name: campus-backend-config
+          env:
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: campus-postgres-secret
+                  key: POSTGRES_PASSWORD
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          {{- with .Values.backend.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: campus-backend
+  labels:
+    {{- include "campus.labels" . | nindent 4 }}
+    app.kubernetes.io/name: campus-backend
+spec:
+  type: {{ .Values.backend.service.type }}
+  selector:
+    app.kubernetes.io/name: campus-backend
+  ports:
+    - port: {{ .Values.backend.service.port }}
+      targetPort: 8080
+      name: http

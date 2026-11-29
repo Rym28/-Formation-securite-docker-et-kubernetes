@@ -1,0 +1,9 @@
+apiVersion: v2
+name: campus-chart
+description: Chart Helm complet pour l'application Portail Horizon Stages (Campus Summer Portal)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+maintainers:
+  - name: Université Horizon Platform Team
+    email: devops@universite-horizon.fr

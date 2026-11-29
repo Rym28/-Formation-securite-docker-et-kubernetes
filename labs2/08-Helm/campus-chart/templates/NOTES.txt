@@ -1,0 +1,8 @@
+Campus Summer Portal installé : release « {{ .Release.Name }} », namespace « {{ .Release.Namespace }} », révision {{ .Release.Revision }}.
+
+Suivre le démarrage (l'API met environ une minute à être prête) :
+  kubectl get pods -n {{ .Release.Namespace }} -w
+{{- if eq .Values.frontend.service.type "NodePort" }}
+
+Ouvrir le portail : http://<IP publique d'un nœud>:{{ .Values.frontend.service.nodePort }}
+{{- end }}

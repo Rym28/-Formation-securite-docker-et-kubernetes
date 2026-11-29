@@ -1,0 +1,9 @@
+# Surcouche de durcissement du chart campus (ateliers 05 à 07) — aucun secret dans ce fichier
+ingress:
+  enabled: true            # Ingress Controller Traefik de l'atelier 00 (classe traefik, hôte campus.local)
+backend:
+  serviceAccountName: campus-backend
+frontend:
+  serviceAccountName: campus-frontend
+database:
+  serviceAccountName: campus-postgres

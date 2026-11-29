@@ -1,0 +1,33 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: campus-securite
+  namespace: campus
+spec:
+  groups:
+    - name: campus-securite
+      rules:
+        - alert: CampusRafaleErreursHTTP
+          expr: sum(rate(http_server_requests_seconds_count{namespace="campus", status=~"4..|5.."}[2m])) > 0.5
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Rafale d'erreurs HTTP sur campus-backend ({{ $value | humanize }} req/s)"
+            description: "Possible scan ou force brute : consulter les logs du frontend dans Loki."
+        - alert: CampusRedemarragesConteneur
+          expr: increase(kube_pod_container_status_restarts_total{namespace="campus"}[15m]) >= 2
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.pod }} a redémarré {{ $value | humanize }} fois en 15 min"
+            description: "Crash, exploitation ou conteneur tué volontairement : consulter les événements et Falco."
+        - alert: ClusterRefusAPIServer
+          expr: sum(rate(apiserver_request_total{code="403"}[5m])) > 0.05
+          for: 0m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Rafale de refus 403 sur l'API server"
+            description: "Possible jeton volé utilisé pour énumérer les droits : consulter les audit logs."

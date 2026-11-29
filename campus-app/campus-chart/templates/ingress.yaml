@@ -1,0 +1,67 @@
+{{- if .Values.ingress.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: campus-ingress
+  labels:
+    {{- include "campus.labels" . | nindent 4 }}
+    app.kubernetes.io/name: campus-ingress
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          {{- if .Values.ingress.backendDirect }}
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: campus-backend
+                port:
+                  number: {{ .Values.backend.service.port }}
+          - path: /actuator
+            pathType: Prefix
+            backend:
+              service:
+                name: campus-backend
+                port:
+                  number: {{ .Values.backend.service.port }}
+          {{- end }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: campus-frontend
+                port:
+                  number: {{ .Values.frontend.service.port }}
+    - http:
+        paths:
+          {{- if .Values.ingress.backendDirect }}
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: campus-backend
+                port:
+                  number: {{ .Values.backend.service.port }}
+          - path: /actuator
+            pathType: Prefix
+            backend:
+              service:
+                name: campus-backend
+                port:
+                  number: {{ .Values.backend.service.port }}
+          {{- end }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: campus-frontend
+                port:
+                  number: {{ .Values.frontend.service.port }}
+{{- end }}

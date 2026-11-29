@@ -1,0 +1,108 @@
+site_name: "Kubernetes & Orchestration — Ateliers Pratiques"
+site_description: "Ateliers pratiques d'orchestration et déploiement de conteneurs avec Kubernetes."
+site_author: "Rym Regaieg"
+copyright: "Copyright &copy; 2026 Rym Regaieg"
+site_url: "https://rym28.github.io/kubernetes-training/"
+repo_url: "https://github.com/Rym28/kubernetes-training"
+repo_name: "Rym28/kubernetes-training"
+
+theme:
+  name: material
+  language: fr
+  palette:
+    # Mode Clair
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/weather-night
+        name: "Passer au mode sombre"
+    # Mode Sombre
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/weather-sunny
+        name: "Passer au mode clair"
+  font:
+    text: Inter
+    code: JetBrains Mono
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+
+extra_javascript:
+  - javascripts/slides.js
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - md_in_html
+  - attr_list
+  - def_list
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - Accueil: index.md
+  - Architecture & Environnement:
+      - Application Fil Rouge: application.md
+      - Prérequis & Environnement: setup-environnement.md
+      - Cluster AWS en une commande: cluster-aws-express.md
+  - Ateliers Pratiques:
+      - Vue d'Ensemble: labs/index.md
+      - "Jour 1 — Fondamentaux : Cluster, Pods & Déploiements":
+          - "Atelier 01 : Installation du Cluster": labs/01-provisionnement-cluster.md
+          - "Atelier 02 : Les Pods : les Trois Briques du Campus Summer Portal": labs/02-pods-trois-briques.md
+          - "Atelier 03 : Déploiements — Résilience & Rollback": labs/03-deploiements-resilience-rollback.md
+      - "Jour 2 — Ressources : Services, Configuration, Stockage & Accès":
+          - "Atelier 04 : Réseau, Services & Découverte DNS": labs/04-reseau-services-dns.md
+          - "Atelier 05 : Configuration & Stockage Persistant (PV / PVC / PostgreSQL)": labs/05-configuration-stockage-persistant.md
+          - "Atelier 07 : Ressources & Accès — Quotas, LimitRange et RBAC": labs/07-securite-quotas-isolement-reseau.md
+      - "Jour 3 — Gestion, Supervision & Projet":
+          - "Atelier 06 : Exploitation, Observabilité & Reverse Debugging": labs/06-exploitation-observabilite-debugging.md
+          - "Atelier 08 : Helm — Packager et livrer le Campus Summer Portal": labs/08-helm.md
+          - "Atelier 09 : Projet Récapitulatif": labs/09-projet-recapitulatif.md
+  - Corrigés:
+      - Vue d'Ensemble: corrections/index.md
+      - "Corrigé Atelier 02 : Les Pods": corrections/02-pods.md
+      - "Corrigé Atelier 03 : Déploiements": corrections/03-deploiements.md
+      - "Corrigé Atelier 04 : Services & DNS": corrections/04-services.md
+      - "Corrigé Atelier 05 : Configuration & Stockage": corrections/05-volumes.md
+      - "Corrigé Atelier 06 : Exploitation & Observabilité": corrections/06-supervision.md
+      - "Corrigé Atelier 07 : Ressources & Accès": corrections/07-securite.md
+      - "Corrigé Atelier 08 : Helm": corrections/08-helm.md
+      - "Corrigé Atelier 09 : Projet Récapitulatif": corrections/09-projet.md
+  - Support de Cours: support-cours.md
+  - Évaluation des Acquis: evaluation.md

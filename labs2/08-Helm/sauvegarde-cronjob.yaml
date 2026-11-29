@@ -1,0 +1,64 @@
+# ==============================================================================
+# Atelier 08 - Exercice 4 : template de la sauvegarde planifiée (À COMPLÉTER)
+# ------------------------------------------------------------------------------
+# Copiez ce fichier dans campus-chart/templates/, puis remplacez les trois
+# marqueurs « ??? » par des expressions Helm qui lisent les valeurs suivantes,
+# à ajouter dans campus-chart/values.yaml :
+#
+#   backup:
+#     enabled: false
+#     schedule: "*/2 * * * *"
+#
+# ???1 : n'inclure le CronJob que si backup.enabled vaut true
+# ???2 : la planification, lue dans backup.schedule (entre guillemets)
+# ???3 : l'image, la même que celle de la base (database.image)
+# ==============================================================================
+???1
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: campus-sauvegarde
+  labels:
+    app: campus-sauvegarde
+    {{- include "campus.labels" . | nindent 4 }}
+spec:
+  schedule: ???2
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata:
+      labels:
+        app: campus-sauvegarde
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: campus-sauvegarde
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: campus-sauvegarde
+            image: ???3
+            command:
+            - sh
+            - -c
+            - pg_dump -h postgres -U "$POSTGRES_USER" "$POSTGRES_DB" | gzip | wc -c
+            envFrom:
+            - secretRef:
+                name: campus-db-credentials
+            env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: campus-db-credentials
+                  key: POSTGRES_PASSWORD
+            resources:
+              requests:
+                cpu: 50m
+                memory: 32Mi
+              limits:
+                cpu: 200m
+                memory: 64Mi
+{{- end }}

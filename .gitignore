@@ -1,0 +1,30 @@
+# Secrets et identifiants (règle §7 de l'agent formateur-dawan-securite)
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+!*.example
+**/kubeconfig*
+!**/kubeconfig*.example
+**/.known_hosts
+*.tfvars
+!*.tfvars.example
+*.auto.tfvars
+
+# État Terraform
+*.tfstate
+*.tfstate.*
+**/.terraform/
+crash.log
+
+# Corrigés confidentiels et publication générée
+corrections/
+corrections2/
+site/
+
+# Divers
+.DS_Store
+Thumbs.db
+__pycache__/

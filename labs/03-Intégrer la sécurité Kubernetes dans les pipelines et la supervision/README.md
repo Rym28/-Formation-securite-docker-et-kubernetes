@@ -1,0 +1,39 @@
+# Module 4 — Intégrer la sécurité Kubernetes dans les pipelines et la supervision
+
+> **Formation Dawan « Sécuriser Docker et Kubernetes »** (réf. CYB102776-F) · **Jours 2 et 3** · **≈ 4 h de pratique** (3 ateliers)
+
+Ce module fait passer campus-app (*Campus Summer Portal*) par une chaîne de contrôle complète : analyse statique **avant** le déploiement (manifests, chart Helm, Terraform), observation **pendant** l'exécution (logs, événements, audit logs, métriques, appels système), puis automatisation dans un pipeline à seuils bloquants.
+
+## Objectifs officiels couverts
+
+- **Objectif 3** — Intégrer des contrôles de sécurité dans les pipelines CI/CD liés aux conteneurs (ateliers 08 et 10).
+- **Objectif 4** — Superviser la sécurité des environnements conteneurisés et limiter l'impact d'une compromission (ateliers 09 et 10).
+- **Objectif 2** — Appliquer les bonnes pratiques de sécurisation des clusters (atelier 08 : faire entrer le durcissement dans le chart).
+
+Contenus du programme traités : analyse des configurations (manifests, charts Helm, YAML) dans la CI/CD ; analyse statique Kubernetes et IaC (Terraform) ; centralisation des logs et événements de sécurité (audit logs, événements du cluster, pods) ; alertes sur comportements anormaux (pods privilégiés, escalades, scans internes).
+
+## Ateliers
+
+| Atelier | Titre | Contenu | Durée |
+| :---: | :--- | :--- | :---: |
+| **[08](./Atelier-08-Analyse-Statique-Helm-Terraform/README.md)** | Analyser les manifests, le chart Helm et le Terraform | Rendu du chart, Kubesec (seuil ≥ 10), Checkov et exceptions tracées, durcissement intégré au chart, tfsec et politique Checkov maison sur le Terraform | ≈ 75 min |
+| **[09](./Atelier-09-Logs-Audit-Metriques/README.md)** | Centraliser logs, événements, audit logs et métriques | Loki et LogQL, event-exporter à droits minimaux, audit logs de l'API server (niveau `Metadata` pour les Secrets), kube-prometheus-stack et règles d'alerte déclenchées par l'attaque | ≈ 80 min |
+| **[10](./Atelier-10-Falco-Chaine-Controle/README.md)** 🎯 | Détecter les comportements anormaux et définir la chaîne de contrôle | Falco et règles maison routées vers Loki, attaque de l'intérieur et corrélation avec l'audit, remédiation par le chart durci (vérifiée par l'Ingress Traefik), pipeline GitHub Actions → `CHAINE-CONTROLE.md` | ≈ 85 min |
+
+🎯 : atelier fil rouge du module (livrable évalué).
+
+## Chaque atelier est indépendant
+
+L'histoire se suit d'un atelier à l'autre, mais tu peux commencer par n'importe lequel : seul le cluster de l'[atelier 00](../00-Installation-Cluster/README.md) (kubeadm, Calico, Traefik) est un prérequis. L'**Étape 0** de chaque atelier lance les scripts de son dossier `scripts/starter/` :
+
+- `01-installer-prerequis.sh` installe uniquement les outils de cet atelier (versions épinglées, empreintes SHA-256 vérifiées) et vérifie les outils de base ;
+- `02-preparer-environnement.sh` recrée son point de départ à partir de zéro (copie de campus-app, chart, releases Helm, piles de supervision, audit de l'API server…), en **sauvegardant d'abord** ton `~/campus-app` dans `~/campus-app.sauvegarde-<date>` ;
+- `env.sh` (ateliers 09 et 10) se source dans chaque terminal : adresse de `k8s-control`, clé SSH des nœuds, fonctions de requête Loki et Prometheus.
+
+Les scripts du module retirent les contraintes Gatekeeper de l'atelier 07 et redéploient la version **d'origine** de campus-app : la prévention du Module 3 empêcherait sinon d'observer les attaques que la supervision doit détecter.
+
+## Livrables du module
+
+- Atelier 08 : rendus et rapports de scan dans `~/campus-app/securite/module4/` (`kubesec-*.json`, `.checkov.yaml`, politique `CKV2_CAMPUS_1`, Terraform vulnérable et corrigé) ; chart `~/campus-app/campus-chart` qui passe Kubesec et Checkov.
+- Atelier 09 : `event-exporter.yaml`, `campus-servicemonitor.yaml`, `campus-alertes.yaml` et la preuve, dans l'audit log, de la lecture du Secret de la base.
+- Atelier 10 (évalué) : dépôt GitHub `campus-devsecops` avec le pipeline `.github/workflows/chaine-securite.yml` (au moins un run bloqué puis un run vert approuvé) et le fichier **`CHAINE-CONTROLE.md`** complété : la chaîne de contrôle de sécurité, de la build à la production.
