@@ -27,7 +27,8 @@ export NODE_IP="$CTRL_IP"
 campus_pf() {
   pkill -f "port-forward svc/campus-frontend" 2>/dev/null
   kubectl port-forward svc/campus-frontend 8080:8080 -n campus >/dev/null 2>&1 &
-  sleep 3
+  # Attendre que le tunnel réponde (15 s au plus)
+  for _ in $(seq 15); do curl -s -o /dev/null -m 2 http://localhost:8080/ && break; sleep 1; done
   curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
   curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departments
 }

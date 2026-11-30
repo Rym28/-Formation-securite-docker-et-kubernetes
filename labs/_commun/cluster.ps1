@@ -28,7 +28,8 @@ $global:APISERVER = $env:APISERVER; $global:CTRL_IP = $env:CTRL_IP; $global:NODE
 function global:campus_pf {
   Get-Job -Name campus-pf -ErrorAction SilentlyContinue | Remove-Job -Force
   Start-Job -Name campus-pf -ScriptBlock { kubectl port-forward svc/campus-frontend 8080:8080 -n campus } | Out-Null
-  Start-Sleep 3
+  # Attendre que le tunnel réponde (15 s au plus)
+  for ($i = 0; $i -lt 15; $i++) { curl.exe -s -o NUL -m 2 http://localhost:8080/; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 1 }
   $f = curl.exe -s -o NUL -w '%{http_code}' http://localhost:8080/
   $a = curl.exe -s -o NUL -w '%{http_code}' http://localhost:8080/api/departments
   Write-Host "frontend: $f  api: $a"

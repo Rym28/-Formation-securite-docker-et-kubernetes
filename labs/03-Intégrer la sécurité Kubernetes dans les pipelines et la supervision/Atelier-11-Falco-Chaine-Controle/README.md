@@ -96,6 +96,8 @@ Installe Falco (une instance par nœud), puis vérifie que tes règles sont char
 ```bash
 # Installer Falco 9.2.1 et Falcosidekick
 helm install falco falcosecurity/falco --version 9.2.1 --namespace falco --create-namespace -f $HOME/campus-app/securite/module4/falco-values.yaml --wait --timeout 10m
+# Attendre Falco sur les trois nœuds (le driver eBPF peut redémarrer une fois au chargement)
+kubectl rollout status daemonset/falco -n falco --timeout=5m
 # Un pod falco par nœud (2/2) et un pod falcosidekick
 kubectl get pods -n falco
 # Règles maison chargées, sans erreur

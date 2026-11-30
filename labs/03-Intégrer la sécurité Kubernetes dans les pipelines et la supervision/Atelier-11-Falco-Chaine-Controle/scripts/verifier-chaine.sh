@@ -27,6 +27,14 @@ ok=0; ko=0; RAISON=""
 
 TMPD="$(mktemp -d)"
 trap 'rm -rf "$TMPD"' EXIT
+# Sous Git Bash (Windows), git, helm, jq et tfsec sont des programmes Windows :
+# ils ne comprennent ni /c/Users/… ni /tmp/…, d'où des chemins au format C:/Users/…
+if command -v cygpath >/dev/null 2>&1; then
+  DEPOT="$(cygpath -m "$DEPOT")"
+  TMPD="$(cygpath -m "$TMPD")"
+fi
+# u <chemin> : chemin au format Git Bash (/c/…, /tmp/…) pour les lanceurs Docker kubesec et checkov
+u() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s\n' "$1"; fi; }
 
 # ------------------------------------------------------------------------------
 # Outils internes
@@ -141,14 +149,14 @@ c3() {  # Chart : rendu, Kubesec >= 10, Checkov, exceptions justifiées, garde-f
     r "avec values-securise.yaml, l'Ingress route encore vers campus-backend (ingress.backendDirect)"; return 1
   fi
   command -v kubesec >/dev/null 2>&1 || { r "kubesec absent : lance scripts/starter/01-installer-prerequis.sh"; return 1; }
-  timeout 60 kubesec scan "$TMPD/rendu.yaml" > "$TMPD/kubesec.json" 2>/dev/null
+  timeout 60 kubesec scan "$(u "$TMPD/rendu.yaml")" > "$TMPD/kubesec.json" 2>/dev/null
   local nb bas
   nb=$(jq '[.[] | select(.object|startswith("Deployment/"))] | length' "$TMPD/kubesec.json" 2>/dev/null || echo 0)
   bas=$(jq -r '[.[] | select(.object|startswith("Deployment/")) | select(.score < 10) | "\(.object)=\(.score)"] | join(", ")' "$TMPD/kubesec.json" 2>/dev/null)
   [ "${nb:-0}" -ge 3 ] || { r "Kubesec : moins de 3 Deployments analysés dans le rendu"; return 1; }
   [ -z "$bas" ] || { r "Kubesec : score < 10 pour $bas"; return 1; }
   command -v checkov >/dev/null 2>&1 || { r "checkov absent : lance scripts/starter/01-installer-prerequis.sh"; return 1; }
-  timeout 300 checkov --config-file "$ck" -f "$TMPD/rendu.yaml" --framework kubernetes \
+  timeout 300 checkov --config-file "$(u "$ck")" -f "$(u "$TMPD/rendu.yaml")" --framework kubernetes \
     || { r "Checkov signale des échecs sur le rendu du chart (relance-le pour les lire)"; return 1; }
 }
 
@@ -164,7 +172,7 @@ c4() {  # IaC : tfsec et politique maison
   timeout 120 tfsec "$DEPOT/terraform" --minimum-severity HIGH --no-color \
     || { r "tfsec : problème HIGH ou CRITICAL dans terraform/"; return 1; }
   command -v checkov >/dev/null 2>&1 || { r "checkov absent : lance scripts/starter/01-installer-prerequis.sh"; return 1; }
-  timeout 300 checkov -d "$DEPOT/terraform" --framework terraform --external-checks-dir "$DEPOT/politiques" \
+  timeout 300 checkov -d "$(u "$DEPOT/terraform")" --framework terraform --external-checks-dir "$(u "$DEPOT/politiques")" \
     --check CKV2_CAMPUS_1 --compact --quiet \
     || { r "Checkov CKV2_CAMPUS_1 : mot de passe écrit dans le Terraform"; return 1; }
 }
