@@ -1,78 +1,59 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Atelier 02 — Préparer le point de départ
-# ------------------------------------------------------------------------------
-# Recrée l'état de fin de l'atelier 01, sans supposer qu'il a été fait :
-#   - copie fraîche et non durcie de campus-app dans ~/campus-app ;
-#   - gabarit securite/RISQUES.md (ou ton RISQUES.md précédent s'il existe) ;
-#   - pile d'origine (docker-compose.local.yml) démarrée : le conteneur
-#     campus-backend-local et le réseau campus-app_default sont utilisés ;
-#   - image de référence campus-backend:1.0.0.
-# Ton travail précédent (~/campus-app) est sauvegardé, jamais écrasé.
-# Relançable : chaque exécution remet l'atelier à son point de départ.
-# Usage : bash scripts/starter/02-preparer-environnement.sh
+# Atelier 02 — Préparer le point de départ (Linux, macOS)
+#   - copie fraîche de campus-app dans ~/campus-app (ton travail est sauvegardé),
+#     avec ton securite/RISQUES.md (atelier 01) ou son gabarit ;
+#   - pile d'origine démarrée, image backend nommée campus-backend:1.0.0,
+#     image frontend d'origine campus-frontend:1.0.0 ;
+#   - Dockerfiles d'origine conservés dans securite/origine/ ;
+#   - fichiers à compléter : backend/Dockerfile (durci, à trous),
+#     docker-compose.securise.yml (à trous), securite/demo-contexte.Dockerfile.
+# Relançable. Usage (dossier de l'atelier) : bash scripts/starter/02-preparer-environnement.sh
 # ==============================================================================
-set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../../../../_commun/starter.sh"
+FICHIERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fichiers"
 
-STARTER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FORMATION="$(cd "$STARTER/../../../../.." && pwd)"
-SOURCE_APP="$FORMATION/campus-app"
-APP="$HOME/campus-app"
-SAUVEGARDE=""
+docker info >/dev/null 2>&1 || erreur "démon Docker injoignable : démarre Docker, puis lance 01-installer-prerequis.sh."
 
-[ -f "$SOURCE_APP/docker-compose.local.yml" ] || {
-  echo "ERREUR : campus-app introuvable dans $FORMATION (attendu : $SOURCE_APP)." >&2
-  echo "         Lance ce script depuis le dépôt de formation cloné (ex. ~/formation)." >&2
-  exit 1
-}
-docker info >/dev/null 2>&1 || {
-  echo "ERREUR : démon Docker injoignable. Lance d'abord 01-installer-prerequis.sh." >&2
-  exit 1
-}
-
-echo "==> Arrêt des piles campus-app d'un passage précédent (conteneurs, réseaux, volumes)"
-for projet in campus-app campus-sec; do
-  docker ps -aq --filter "label=com.docker.compose.project=$projet" | xargs -r docker rm -f >/dev/null
-  docker network ls -q --filter "label=com.docker.compose.project=$projet" | xargs -r docker network rm >/dev/null
-  docker volume ls -q --filter "label=com.docker.compose.project=$projet" | xargs -r docker volume rm >/dev/null
-done
-docker rm -f backend-durci >/dev/null 2>&1 || true
-
-if [ -e "$APP" ]; then
-  SAUVEGARDE="$HOME/campus-app.sauvegarde-$(date +%Y%m%d-%H%M%S)"
-  mv "$APP" "$SAUVEGARDE"
-  echo "==> Ton travail précédent est sauvegardé dans $SAUVEGARDE"
-fi
-
-echo "==> Copie fraîche de campus-app et fichiers de fin d'atelier 01"
-cp -r "$SOURCE_APP" "$APP"
-cp -r "$STARTER/fichiers/." "$APP/"
+arreter_piles_campus
+copie_campus
+mkdir -p "$APP/securite"
+cp -R "$FICHIERS/securite/." "$APP/securite/"
 if [ -n "$SAUVEGARDE" ] && [ -f "$SAUVEGARDE/securite/RISQUES.md" ]; then
   cp "$SAUVEGARDE/securite/RISQUES.md" "$APP/securite/RISQUES.md"
   echo "    ton livrable securite/RISQUES.md est repris de la sauvegarde"
 fi
 
-echo "==> Démarrage de la pile d'origine (build Maven : quelques minutes)"
+etape "Démarrage de la pile d'origine (build Maven : quelques minutes)"
 cd "$APP"
 docker compose -f docker-compose.local.yml up -d --build
 docker tag campus-app-campus-backend:latest campus-backend:1.0.0
 
-echo "==> Attente de l'API (jusqu'à 4 min)"
+etape "Dockerfiles d'origine dans securite/origine/ et image campus-frontend:1.0.0"
+mkdir -p securite/origine
+cp backend/Dockerfile securite/origine/backend-1.0.0.Dockerfile
+cp frontend/Dockerfile securite/origine/frontend-1.0.0.Dockerfile
+docker build -q -t campus-frontend:1.0.0 -f securite/origine/frontend-1.0.0.Dockerfile frontend >/dev/null
+
+etape "Fichiers à compléter"
+cp "$FICHIERS/a-completer/backend.Dockerfile" backend/Dockerfile
+cp "$FICHIERS/a-completer/demo-contexte.Dockerfile" securite/demo-contexte.Dockerfile
+cp "$FICHIERS/a-completer/docker-compose.securise.yml" docker-compose.securise.yml
+echo "    backend/Dockerfile, docker-compose.securise.yml, securite/demo-contexte.Dockerfile"
+
+etape "Attente de l'API (jusqu'à 4 min)"
 for _ in $(seq 1 48); do
   curl -fs http://localhost:8081/api/departments >/dev/null 2>&1 && break
   sleep 5
 done
 
-echo "==> Vérification"
+etape "Vérification"
 docker compose -f docker-compose.local.yml ps --format '{{.Service}} {{.State}}'
-EN_COURS=$(docker compose -f docker-compose.local.yml ps --status running -q | wc -l)
-[ "$EN_COURS" -eq 5 ] || { echo "ERREUR : $EN_COURS service(s) sur 5 démarrés (docker compose -f docker-compose.local.yml logs)" >&2; exit 1; }
-docker images campus-backend:1.0.0 --format '    image {{.Repository}}:{{.Tag}} ({{.Size}})'
-docker network inspect campus-app_default >/dev/null || { echo "ERREUR : réseau campus-app_default absent" >&2; exit 1; }
-[ -f securite/RISQUES.md ] || { echo "ERREUR : securite/RISQUES.md absent" >&2; exit 1; }
-curl -fs http://localhost:8081/api/departments >/dev/null \
-  || { echo "ERREUR : l'API ne répond pas sur http://localhost:8081 (docker logs campus-backend-local)" >&2; exit 1; }
+EN_COURS=$(docker compose -f docker-compose.local.yml ps --status running -q | wc -l | tr -d ' ')
+[ "$EN_COURS" -eq 5 ] || erreur "$EN_COURS service(s) sur 5 démarrés (docker compose -f docker-compose.local.yml logs)"
+docker image inspect campus-backend:1.0.0 campus-frontend:1.0.0 >/dev/null || erreur "images campus-backend:1.0.0 ou campus-frontend:1.0.0 absentes"
+curl -fs http://localhost:8081/api/departments >/dev/null || erreur "l'API ne répond pas sur http://localhost:8081 (docker logs campus-backend-local)"
 echo "    API campus-app joignable sur http://localhost:8081"
 
 echo
-echo "==> Environnement prêt pour l'atelier 02"
+etape "Environnement prêt pour l'atelier 02"

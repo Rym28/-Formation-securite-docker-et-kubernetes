@@ -1,76 +1,22 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Atelier 07 — Prérequis (machine de lab bootstrap)
-# ------------------------------------------------------------------------------
-# Cet atelier n'a besoin d'aucun scanner : seulement des outils de base.
-#   - vérifie que kubectl, helm et curl sont présents
-#     (installés par l'atelier 00) ; Docker n'est pas utilisé ici ;
-#   - installe openssl s'il manque (paquet Ubuntu, génère le mot de passe de la base) ;
-#   - vérifie l'accès au cluster.
-# Relançable sans effet de bord.
-# Usage : bash scripts/starter/01-installer-prerequis.sh
+# Atelier 07 — Vérifier les prérequis du poste (Linux, macOS)
+# kubectl, helm, jq, curl, et l'accès au
+# cluster de l'atelier 00 (KUBECONFIG). Aucun scanner n'est nécessaire.
+# Relançable. Usage (dossier de l'atelier) : bash scripts/starter/01-installer-prerequis.sh
 # ==============================================================================
-set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../../../../_commun/starter.sh"
 
-MANQUANTS=()
-
-echo "==> Paquets Ubuntu nécessaires (openssl)"
-A_INSTALLER=()
-for p in openssl; do
-  if command -v "$p" >/dev/null 2>&1; then
-    echo "    $p : déjà installé"
-  else
-    A_INSTALLER+=("$p")
-  fi
-done
-if [ "${#A_INSTALLER[@]}" -gt 0 ]; then
-  echo "    installation : ${A_INSTALLER[*]}"
-  sudo apt-get update -qq
-  sudo apt-get install -y -qq "${A_INSTALLER[@]}" >/dev/null
-fi
-
-echo "==> Outils de base attendus (installés par l'atelier 00)"
-for outil in kubectl helm curl; do
-  if command -v "$outil" >/dev/null 2>&1; then
-    echo "    $outil : OK"
-  else
-    echo "    $outil : ABSENT"
-    MANQUANTS+=("$outil")
-  fi
-done
-if [ "${#MANQUANTS[@]}" -gt 0 ]; then
-  echo "ERREUR : outil(s) manquant(s) : ${MANQUANTS[*]}." >&2
-  echo "         Ils sont installés par l'atelier 00 sur bootstrap : préviens le formateur." >&2
-  exit 1
-fi
-
-echo "==> Versions"
+prerequis_base kubernetes
+etape "Versions"
 kubectl version --client | sed -n 1p
 helm version --short
-openssl version
-
-if ! helm version --short | grep -q '^v3\.'; then
-  echo "ERREUR : Helm 3 est attendu." >&2
-  exit 1
-fi
-
-echo "==> Accès au cluster"
-if ! kubectl get nodes >/dev/null 2>&1; then
-  echo "ERREUR : kubectl ne joint pas le cluster (kubeconfig absent ou cluster arrêté)." >&2
-  echo "         Vérifie que les 3 nœuds de l'atelier 00 sont démarrés." >&2
-  exit 1
-fi
+helm version --short | grep -q '^v3\.' || erreur "Helm 3 est attendu."
+etape "Nœuds du cluster"
 kubectl get nodes
-
-echo "==> Ingress Controller Traefik (installé par l'atelier 00)"
-if kubectl get pods -n traefik -l app.kubernetes.io/name=traefik --no-headers 2>/dev/null | grep -q Running; then
-  echo "    contrôleur Traefik : Running"
-else
-  echo "ERREUR : aucun pod Traefik en Running dans le namespace traefik." >&2
-  echo "         Cet atelier teste le flux Ingress Controller -> frontend : relance la création du cluster (atelier 00)." >&2
-  exit 1
-fi
+etape "Ingress Controller Traefik (namespace traefik)"
+if kubectl get pods -n traefik --no-headers 2>/dev/null | grep -q Running; then ok "contrôleur Traefik : Running"
+else echo "    ⚠️  Traefik ne tourne pas : relance la création du cluster (atelier 00)." >&2; fi
 
 echo
-echo "==> Prérequis de l'atelier 07 en place. Lance maintenant :"
-echo "    bash scripts/starter/02-preparer-environnement.sh"
+etape "Prérequis de l'atelier 07 vérifiés. Lance maintenant 02-preparer-environnement.sh."

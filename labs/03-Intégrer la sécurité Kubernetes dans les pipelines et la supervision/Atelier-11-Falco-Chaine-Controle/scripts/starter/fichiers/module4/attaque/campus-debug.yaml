@@ -1,0 +1,12 @@
+# Pod ordinaire, pour comparer avec le pod privilégié
+apiVersion: v1
+kind: Pod
+metadata:
+  name: campus-debug
+  namespace: campus
+spec:
+  restartPolicy: Never
+  containers:
+    - name: campus-debug
+      image: busybox:1.37.0
+      command: ["sleep", "3600"]

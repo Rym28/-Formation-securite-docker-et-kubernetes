@@ -1,0 +1,43 @@
+driver:
+  kind: modern_ebpf          # sonde eBPF CO-RE : aucun module noyau à compiler
+tty: true                    # alertes affichées immédiatement dans kubectl logs
+# Ressources limitées : Loki, kube-prometheus-stack et Falco partagent 3 nœuds de lab
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {cpu: "1", memory: 768Mi}
+falco:
+  json_output: true
+  append_output:
+    - suggested_output: true
+    - match:
+        source: syscall
+      extra_fields:
+        - k8s.ns.name
+        - k8s.pod.name
+falcosidekick:
+  enabled: true
+  replicaCount: 1
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 100m, memory: 128Mi}
+  config:
+    loki:
+      hostport: http://loki.monitoring.svc.cluster.local:3100
+customRules:
+  campus-rules.yaml: |-
+    - list: campus_outils_reconnaissance
+      items: [nmap, masscan, zmap, nc, ncat, netcat]
+
+    - rule: Outil de reconnaissance reseau dans un conteneur
+      desc: Un outil de scan ou de connexion brute est lance dans un conteneur (reconnaissance interne)
+      condition: spawned_process and container and proc.name in (campus_outils_reconnaissance)
+      output: Outil de reconnaissance lance dans un conteneur (cmd=%proc.cmdline user=%user.name pod=%k8s.pod.name ns=%k8s.ns.name image=%container.image.repository)
+      priority: WARNING
+      tags: [network, mitre_discovery, T1046]
+
+    - rule: Shell dans un conteneur privilegie
+      desc: Un shell est lance dans un conteneur privilegie (risque d'evasion vers le noeud)
+      condition: spawned_process and container and container.privileged=true and proc.name in (shell_binaries)
+      output: Shell dans un conteneur privilegie (cmd=%proc.cmdline pod=%k8s.pod.name ns=%k8s.ns.name image=%container.image.repository)
+      priority: CRITICAL
+      tags: [container, mitre_privilege_escalation, T1611]

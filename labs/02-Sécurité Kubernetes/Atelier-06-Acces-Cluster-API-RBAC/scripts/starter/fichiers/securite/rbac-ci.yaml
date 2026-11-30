@@ -1,0 +1,39 @@
+# Chaîne CI : livrer une nouvelle image et suivre le rollout ; ni Secrets, ni exec, ni création de pods
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: campus-ci-deployer
+  namespace: campus
+  labels:
+    cree-par: securite-kubernetes
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: campus-ci-deployer
+  namespace: campus
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: campus-ci-deployer
+  namespace: campus
+subjects:
+  - kind: ServiceAccount
+    name: campus-ci-deployer
+    namespace: campus
+roleRef:
+  kind: Role
+  name: campus-ci-deployer
+  apiGroup: rbac.authorization.k8s.io

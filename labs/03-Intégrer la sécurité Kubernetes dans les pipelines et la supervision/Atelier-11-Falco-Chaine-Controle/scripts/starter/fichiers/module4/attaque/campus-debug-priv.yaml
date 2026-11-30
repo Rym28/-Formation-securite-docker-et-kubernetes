@@ -1,0 +1,14 @@
+# VOLONTAIREMENT NON SÉCURISÉ — pod privilégié (point de départ classique d'une évasion vers le nœud)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: campus-debug-priv
+  namespace: campus
+spec:
+  restartPolicy: Never
+  containers:
+    - name: campus-debug-priv
+      image: busybox:1.37.0
+      command: ["sleep", "3600"]
+      securityContext:
+        privileged: true

@@ -1,0 +1,67 @@
+# Pile campus-app durcie — atelier 02 (secrets injectés à l'atelier 03)
+# À COMPLÉTER : les 5 champs ____ et <DIGEST_POSTGRES>
+name: campus-sec
+
+x-durcissement: &durcissement
+  read_only: ____                      # système de fichiers racine en lecture seule
+  cap_drop: ["____"]                   # retirer toutes les capabilities
+  security_opt: ["____:true"]          # interdire l'acquisition de privilèges (setuid)
+  restart: on-failure:5
+
+services:
+  postgres:
+    <<: *durcissement
+    image: postgres:16-alpine@<DIGEST_POSTGRES>
+    user: "70:70"                      # UID de postgres dans l'image Alpine (999 dans l'image Debian)
+    environment:
+      POSTGRES_DB: campus
+      POSTGRES_USER: campus
+      POSTGRES_PASSWORD: campus        # PROVISOIRE — remplacé par un secret (atelier 03)
+      PGDATA: /var/lib/postgresql/data/pgdata
+    tmpfs: ["/var/run/postgresql", "/tmp"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [back]                   # aucun port publié
+    mem_limit: 512m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campus -d campus"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  campus-backend:                      # nom attendu par frontend/nginx.conf
+    <<: *durcissement
+    image: campus-backend:1.1.0
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/campus
+      SPRING_DATASOURCE_USERNAME: campus
+      SPRING_DATASOURCE_PASSWORD: campus   # PROVISOIRE — atelier 03
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: never
+      MANAGEMENT_INFO_ENV_ENABLED: "false"
+    tmpfs: ["/tmp"]
+    networks: [back, front]
+    mem_limit: 768m
+    pids_limit: 300
+
+  campus-frontend:
+    <<: *durcissement
+    image: campus-frontend:1.1.0
+    depends_on:
+      campus-backend: { condition: service_healthy }
+    tmpfs: ["/tmp"]
+    ports: ["____:8081:8080"]          # seul port publié : lié à la boucle locale uniquement
+    networks: [edge, front]               # edge : seul réseau publié ; front : vers le backend
+    mem_limit: 128m
+    pids_limit: 100
+
+networks:
+  edge: {}                             # réseau publié, réservé au frontend
+  front:
+    internal: true                     # frontend <-> backend, sans sortie Internet
+  back:
+    internal: ____                     # pas de sortie Internet pour la base et le backend
+
+volumes:
+  pgdata: {}

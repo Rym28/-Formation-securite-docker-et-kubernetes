@@ -1,0 +1,13 @@
+# Fins de ligne LF dans la copie de travail, y compris sous Windows (core.autocrlf=true) :
+# les scripts .sh, Dockerfiles, YAML et fichiers montés dans les conteneurs échouent en CRLF.
+* text=auto eol=lf
+
+# Binaires
+*.pptx binary
+*.docx binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.zip binary
+*.tar binary
+*.gz binary

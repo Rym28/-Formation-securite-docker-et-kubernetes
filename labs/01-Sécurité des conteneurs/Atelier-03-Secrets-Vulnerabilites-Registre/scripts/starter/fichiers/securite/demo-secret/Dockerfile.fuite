@@ -1,0 +1,10 @@
+# VOLONTAIREMENT NON SÉCURISÉ — démonstration de fuite de secrets
+FROM campus-backend:1.0.0
+# 1. Un jeton passé en argument de build
+ARG GHCR_TOKEN
+# 2. Un mot de passe écrit en variable d'environnement
+ENV SPRING_DATASOURCE_PASSWORD=campus
+# 3. Un fichier de configuration contenant le jeton…
+RUN echo "token=${GHCR_TOKEN}" > /app/config-demo.env
+# … puis « supprimé » dans l'instruction suivante
+RUN rm /app/config-demo.env

@@ -1,141 +1,69 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Atelier 06 — Point de départ : campus-app déployé TEL QUE LIVRÉ (non durci)
-# ------------------------------------------------------------------------------
-# Recrée à partir de zéro, sans supposer qu'un autre atelier a été fait :
-#   1. vérifie le cluster et Calico (CNI qui applique les NetworkPolicies) ;
-#   2. supprime les restes des ateliers 06 à 08 (release campus, namespaces,
-#      rôles, CSR, contraintes Gatekeeper) ;
-#   3. remet dans ~/campus-app le chart d'ORIGINE (sauvegarde ton travail avant) ;
-#   4. déploie la release Helm campus dans le namespace campus (avec son Ingress) ;
-#   5. vérifie l'application et l'accès SSH à k8s-control.
-# Le chiffrement des Secrets au repos (exercice 2) n'est PAS annulé : il est sans
-# effet sur les autres ateliers, et l'exercice détecte qu'il est déjà en place.
-# Relançable.
-# Usage : bash scripts/starter/02-preparer-environnement.sh
+# Atelier 06 — Préparer le point de départ (Linux, macOS)
+#   - vérifie Calico ; supprime les restes des ateliers 06 à 08 (release campus,
+#     namespaces et rôles du modèle, CSR, contraintes Gatekeeper) ;
+#   - copie fraîche de campus-app dans ~/campus-app (ton travail est sauvegardé) ;
+#   - templates d'origine du chart conservés dans securite/origine/templates/,
+#     templates paramétrables de l'atelier installés dans le chart ;
+#   - fichiers de l'atelier (securite/*.yaml, securite/acces/, values-securise.yaml)
+#     et mot de passe aléatoire securite/acces/db-password (hors Git) ;
+#   - release campus déployée TELLE QUE LIVRÉE (sans surcouche : non durcie).
+# Le chiffrement des Secrets au repos (exercice 2) n'est PAS annulé.
+# Relançable. Usage (dossier de l'atelier) : bash scripts/starter/02-preparer-environnement.sh
 # ==============================================================================
-set -euo pipefail
-
+source "$(dirname "${BASH_SOURCE[0]}")/../../../../_commun/starter.sh"
 STARTER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FORMATION="$(cd "$STARTER/../../../../.." && pwd)"
-SOURCE_APP="$FORMATION/campus-app"
-APP="$HOME/campus-app"
-LABEL_ATELIERS='cree-par in (securite-kubernetes,lab02)'   # lab02 : ancien libellé, nettoyé aussi
+ATELIER="$(cd "$STARTER/../.." && pwd)"
+LABEL='cree-par in (securite-kubernetes,lab02)'
 
-[ -d "$SOURCE_APP/campus-chart" ] || {
-  echo "ERREUR : $SOURCE_APP/campus-chart introuvable (racine de la formation : $FORMATION)." >&2
-  exit 1
-}
+etape "Accès au cluster"
+kubectl get nodes >/dev/null 2>&1 || erreur "kubectl ne joint pas le cluster : lance d'abord 01-installer-prerequis.sh."
+verifier_calico
 
-echo "==> Accès au cluster"
-kubectl get nodes >/dev/null 2>&1 || {
-  echo "ERREUR : kubectl ne joint pas le cluster. Lance d'abord 01-installer-prerequis.sh." >&2
-  exit 1
-}
-
-echo "==> CNI Calico (indispensable pour que les NetworkPolicies soient appliquées)"
-if kubectl get pods -A -l k8s-app=calico-node --no-headers 2>/dev/null | grep -q Running; then
-  echo "    Calico présent"
-else
-  echo "ERREUR : aucun pod calico-node en Running. Le cluster n'est pas celui de l'atelier 00" >&2
-  echo "         (ou Calico est en panne). N'installe pas un second CNI : préviens le formateur." >&2
-  exit 1
-fi
-
-echo "==> Suppression des restes d'un passage précédent (ateliers 06 à 08)"
+etape "Suppression des restes d'un passage précédent (ateliers 06 à 08)"
 pkill -f "port-forward svc/campus-frontend" 2>/dev/null || true
-helm uninstall campus -n campus --wait 2>/dev/null || true
+helm uninstall campus -n campus --wait >/dev/null 2>&1 || true
 kubectl delete namespace campus demo-evasion --ignore-not-found
-kubectl delete namespace -l "$LABEL_ATELIERS" --ignore-not-found
-kubectl delete clusterrole,clusterrolebinding,csr -l "$LABEL_ATELIERS" --ignore-not-found
+kubectl delete namespace -l "$LABEL" --ignore-not-found
+kubectl delete clusterrole,clusterrolebinding,csr -l "$LABEL" --ignore-not-found
 kubectl delete csr alice --ignore-not-found
 if kubectl get crd constrainttemplates.templates.gatekeeper.sh >/dev/null 2>&1; then
   kubectl delete constraints --all 2>/dev/null || true
   kubectl delete constrainttemplate k8scampusimagetag k8scampusresources k8scampusnoprivileged --ignore-not-found
 fi
-rm -f /tmp/campus-token /tmp/campus-ca.crt
 
-echo "==> Copie de travail ~/campus-app avec le chart d'origine"
-if [ ! -d "$APP" ]; then
-  cp -r "$SOURCE_APP" "$APP"
-  echo "    copie créée depuis $SOURCE_APP"
-elif diff -rq "$SOURCE_APP/campus-chart" "$APP/campus-chart" >/dev/null 2>&1; then
-  echo "    chart déjà identique à l'original : rien à remplacer"
-else
-  SAUVEGARDE="$HOME/campus-app.sauvegarde-$(date +%Y%m%d-%H%M%S)"
-  cp -a "$APP" "$SAUVEGARDE"
-  echo "    ⚠️  ton travail existant est sauvegardé dans $SAUVEGARDE"
-  rm -rf "$APP/campus-chart"
-  cp -r "$SOURCE_APP/campus-chart" "$APP/"
-  echo "    chart d'origine remis en place"
-fi
-mkdir -p "$APP/securite/acces"
-chmod 700 "$APP/securite/acces"
+copie_campus
+cd "$APP"
+etape "Templates d'origine dans securite/origine/templates/, templates paramétrables dans le chart"
+mkdir -p securite/origine/templates
+for t in backend frontend postgres; do
+  cp "campus-chart/templates/$t.yaml" "securite/origine/templates/$t.yaml"
+  cp "$ATELIER/manifests/campus-chart/templates/$t.yaml" "campus-chart/templates/$t.yaml"
+done
+etape "Fichiers de l'atelier"
+cp -R "$STARTER/fichiers/." "$APP/"
+chmod 700 securite/acces
+[ -s securite/acces/db-password ] || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > securite/acces/db-password
+chmod 600 securite/acces/db-password
+echo "    securite/serviceaccounts.yaml, rbac-equipes.yaml, rbac-ci.yaml, acces/, campus-chart/values-securise.yaml"
 
-echo "==> Déploiement de campus-app tel que livré (Ingress campus.local compris)"
-helm install campus "$APP/campus-chart" -n campus --create-namespace
+etape "Déploiement de campus-app tel que livré (Ingress campus.local compris)"
+helm install campus campus-chart -n campus --create-namespace
 kubectl rollout status deploy/campus-postgres -n campus --timeout=180s
 kubectl rollout status deploy/campus-backend  -n campus --timeout=300s
 kubectl rollout status deploy/campus-frontend -n campus --timeout=120s
 
-# Vérifie frontend et API par un port-forward temporaire (port 18080, refermé ensuite)
-verifier_app() {
-  local pf code_f code_a i
-  kubectl port-forward svc/campus-frontend 18080:8080 -n campus >/dev/null 2>&1 &
-  pf=$!
-  for i in $(seq 1 12); do
-    sleep 5
-    code_f=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/ || true)
-    code_a=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/api/departments || true)
-    [ "$code_f" = 200 ] && [ "$code_a" = 200 ] && break
-  done
-  kill "$pf" 2>/dev/null || true
-  echo "    frontend: $code_f  api: $code_a"
-  [ "$code_f" = 200 ] && [ "$code_a" = 200 ]
-}
-
-echo "==> Vérification de l'application"
+etape "Vérification de l'application"
 if ! verifier_app; then
-  # Le backend a pu démarrer avant que PostgreSQL soit prêt : on le relance une fois
   echo "    API pas encore prête : redémarrage du backend"
   kubectl rollout restart deploy/campus-backend -n campus
   kubectl rollout status deploy/campus-backend -n campus --timeout=300s
-  verifier_app || { echo "ERREUR : l'application ne répond pas. Lis : kubectl get pods -n campus" >&2; exit 1; }
+  verifier_app || erreur "l'application ne répond pas. Lis : kubectl get pods -n campus"
 fi
-
-echo "==> Accès par l'Ingress Controller (NodePort 30080, hôte campus.local)"
-NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
-CODE_I=000
-for i in $(seq 1 6); do
-  CODE_I=$(curl -s -o /dev/null -m 5 -w '%{http_code}' -H "Host: campus.local" "http://$NODE_IP:30080/" || true)
-  [ "$CODE_I" = 200 ] && break
-  sleep 5
-done
-if [ "$CODE_I" = 200 ]; then
-  echo "    ingress /: 200 (nœud $NODE_IP)"
-else
-  echo "    ⚠️  ingress /: $CODE_I : l'Ingress Controller ne répond pas ; campus_pf reste l'accès de secours."
-  echo "       Vérifie : kubectl get pods -n traefik ; sinon relance la création du cluster (atelier 00)."
-fi
-
-echo "==> Accès SSH à k8s-control (exercices 1 et 2)"
-APISERVER=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
-CTRL_IP=$(echo "$APISERVER" | sed -E 's#https://([^:/]+).*#\1#')
-CLE_SSH=$(find "$FORMATION" "$HOME" -maxdepth 6 -name labsuser.pem 2>/dev/null | sed -n 1p)
-if [ -z "$CLE_SSH" ]; then
-  echo "    ⚠️  clé labsuser.pem introuvable sous $FORMATION ni sous $HOME :"
-  echo "       les exercices 1 et 2 (commandes « Sur k8s-control ») en ont besoin. Préviens le formateur."
-else
-  chmod 400 "$CLE_SSH" 2>/dev/null || true
-  if NOM=$(ssh -i "$CLE_SSH" -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new \
-          ubuntu@"$CTRL_IP" hostname 2>/dev/null); then
-    echo "    SSH OK vers $NOM ($CTRL_IP)"
-  else
-    echo "    ⚠️  SSH vers ubuntu@$CTRL_IP impossible avec $CLE_SSH (port 22 filtré ?)."
-    echo "       Le reste de l'atelier fonctionne ; préviens le formateur pour les exercices 1 et 2."
-  fi
-fi
+etape "Accès par l'Ingress Controller (NodePort 30080, hôte campus.local)"
+verifier_ingress
 
 echo
-echo "==> Environnement prêt pour l'atelier 06"
+etape "Environnement prêt pour l'atelier 06"
 echo "    Charge maintenant les variables du terminal : source scripts/starter/env.sh"

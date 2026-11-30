@@ -1,20 +1,15 @@
 # ==============================================================================
-# Atelier 12 — Variables de l'atelier (à SOURCER, pas à exécuter)
+# Atelier 12 — Variables et fonctions du terminal (Linux, macOS) — à SOURCER
+# Usage, dans chaque nouveau terminal, depuis le dossier de l'atelier :
 #   source scripts/starter/env.sh
-# À relancer dans chaque nouveau terminal (chemin absolu affiché ci-dessous).
+# Définit APISERVER, CTRL_IP, NODE_IP et les fonctions campus_pf, campus_ingress et rayon_impact.
 # ==============================================================================
-STARTER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FORMATION="$(cd "$STARTER/../../../../.." && pwd)"   # racine du dépôt de formation (contient campus-app/)
-ST="$STARTER/fichiers"                                # état de fin du Module 3, repris à l'exercice 3
-export STARTER FORMATION ST
-mkdir -p /tmp/module5
-# Accès par l'Ingress (Traefik, NodePort 30080 sur chaque nœud) :
-#   curl -H "Host: campus.local" "$INGRESS/"
-NODE_IP="$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null)"
-INGRESS="http://${NODE_IP}:30080"
-export NODE_IP INGRESS
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../../_commun/cluster.sh"
 
-echo "FORMATION = $FORMATION"
-echo "INGRESS   = $INGRESS (en-tête Host: campus.local)"
-echo "ST        = $ST"
-echo "Dans un nouveau terminal : source \"$STARTER/env.sh\""
+# rayon_impact <nom> : exécute securite/module5/rayon-impact.sh DANS le pod campus-backend, comme le ferait
+# l'attaquant, affiche le résultat et l'enregistre dans securite/module5/rayon-<nom>.txt.
+rayon_impact() {
+  local dossier="$HOME/campus-app/securite/module5"
+  kubectl exec -i -n campus deploy/campus-backend -c backend -- bash -s < "$dossier/rayon-impact.sh" 2>/dev/null | tee "$dossier/rayon-${1:-avant}.txt"
+}
+echo "Fonction rayon_impact chargée (rayon_impact avant, puis rayon_impact apres)."

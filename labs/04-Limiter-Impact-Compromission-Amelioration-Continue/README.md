@@ -20,7 +20,7 @@ Contenus du programme : architectures résilientes et cloisonnées ; planificati
 | :--- | :--- | :--- | :--- |
 | [12](./Atelier-12-Contenir-Compromission/README.md) | Cloisonner pour contenir une compromission | Compromission simulée de `campus-backend`, rayon d'impact avant / après ; Pod Security Admission, ResourceQuota, LimitRange, SA `default` neutralisé ; durcissement et NetworkPolicies du Module 3 (Ingress Traefik testé) ; réplicas répartis et PDB | ≈ 55 min |
 | [13](./Atelier-13-Mises-A-Jour-Vulnerabilites/README.md) | Mettre à jour et gérer les vulnérabilités | Inventaire au digest près, scan Trivy et priorisation des CVE ; épinglage, rolling update et `helm rollback` ; montée de version PostgreSQL (facultative) ; plan de mise à jour kubeadm ; `drain` / `uncordon` sous PDB | ≈ 50 min, dont 8 min facultatives |
-| [14](./Atelier-14-Audit-Plan-Durcissement/README.md) 🎯 | Atelier fil rouge final : construire un plan de durcissement par étapes d'un contexte Docker / Kubernetes existant | kube-bench programmé (CronJob), remédiation et exception ; Docker Bench (facultatif) ; `trivy config` du chart ; audit hebdomadaire des images ; **en autonomie** sur le contexte existant `campus-legacy` (chart d'origine, droit hérité) : diagnostic chiffré, `PLAN-DURCISSEMENT.md` et feuille de route (cahier des charges en 14 exigences), phase 1 (quick wins) appliquée, auto-évaluation `verifier-plan.sh` | ≈ 85 min, dont 10 min facultatives |
+| [14](./Atelier-14-Audit-Plan-Durcissement/README.md) 🎯 | Atelier fil rouge final : construire un plan de durcissement par étapes d'un contexte Docker / Kubernetes existant | kube-bench programmé (CronJob), remédiation et exception ; Docker Bench (facultatif) ; `trivy config` du chart ; audit hebdomadaire des images ; **en autonomie** sur le contexte existant `campus-legacy` (chart d'origine, droit hérité) : diagnostic chiffré, `PLAN-DURCISSEMENT.md` et feuille de route (cahier des charges en 14 exigences), phase 1 (quick wins) appliquée, auto-évaluation `verifier-plan` | ≈ 85 min, dont 10 min facultatives |
 
 🎯 : atelier fil rouge du module (atelier final du programme Dawan).
 
@@ -28,19 +28,21 @@ Contenus du programme : architectures résilientes et cloisonnées ; planificati
 
 Chaque atelier commence par une **Étape 0** qui recrée son propre point de départ à partir de son dossier `scripts/starter/`, que tu aies fait ou non l'atelier précédent :
 
-- `01-installer-prerequis.sh` installe les outils de l'atelier en versions épinglées et vérifiées (Trivy, Docker Bench…) et contrôle le cluster (Ingress Controller Traefik) ;
-- `02-preparer-environnement.sh` remet `~/campus-app` et le cluster dans l'état attendu ; il **sauvegarde** d'abord ton travail dans `~/campus-app.sauvegarde-<date>` et conserve tes livrables (`RISQUES.md`, `PRIORISATION-CVE.md`) ;
-- `env.sh` (à sourcer) définit les variables et fonctions de l'atelier (`INGRESS`, `ssh_control`…) ;
-- `fichiers/` contient l'état de référence (chart durci, NetworkPolicies, scripts du module).
+Tu travailles **depuis ton poste** (Windows PowerShell, ou Bash sous Linux / macOS), le cluster de l'[atelier 00](../00-Installation-Cluster/README.md) étant piloté à distance par `kubectl` et `helm` (variable `KUBECONFIG`). Chaque script existe en deux versions, `.ps1` et `.sh` :
 
-Prérequis communs : l'instance `bootstrap` et le cluster kubeadm (1 control plane + 2 workers, Calico, Traefik) de l'[atelier 00](../00-Installation-Cluster/README.md).
+- `01-installer-prerequis` : vérifie les outils du poste et l'accès au cluster, installe ceux de l'atelier (versions épinglées, empreintes SHA-256 vérifiées) ;
+- `02-preparer-environnement` : recrée le point de départ de l'atelier (copie fraîche de `~/campus-app`, releases Helm, namespaces…), en **sauvegardant d'abord** ton travail dans `~/campus-app.sauvegarde-<date>` ;
+- `env` : à charger dans chaque terminal (`. .\scripts\starter\env.ps1` ou `source scripts/starter/env.sh`) : variables (`$NODE_IP`…) et fonctions d'accès (`campus_pf`, `campus_ingress`…) ;
+- `fichiers/` : les fichiers fournis, à **inspecter dans VS Code** avant de les utiliser.
+
+Les commandes « sur le nœud `k8s-control` » passent par un shell de débogage (`kubectl debug node/k8s-control …`), sans SSH.
 
 ## Livrables du module
 
 | Livrable | Atelier |
 | :--- | :--- |
-| Mesures du rayon d'impact avant / après (`/tmp/module5/rayon-avant.txt`, `rayon-apres.txt`) et risque résiduel nommé | 11 |
-| Garde-fous du namespace (`~/campus-app/securite/module5/namespace-campus.yaml`) et surcouche `values-resilience.yaml` | 11 |
-| Fiche `~/campus-app/securite/module5/PRIORISATION-CVE.md` et surcouche `values-digests.yaml` | 12 |
-| CronJob `audit/kube-bench-hebdo`, workflow `audit-images-hebdo.yml` | 13 |
-| **`~/campus-app/securite/PLAN-DURCISSEMENT.md`** : plan par phases et feuille de route d'amélioration continue (livrable fil rouge final) | 13 |
+| Mesures du rayon d'impact avant / après (`securite/module5/rayon-avant.txt`, `rayon-apres.txt`) et risque résiduel nommé | 12 |
+| Garde-fous du namespace (`~/campus-app/securite/module5/namespace-campus.yaml`) et surcouche `values-resilience.yaml` | 12 |
+| Fiche `~/campus-app/securite/module5/PRIORISATION-CVE.md` et surcouche `values-digests.yaml` | 13 |
+| CronJob `audit/kube-bench-hebdo`, workflow `audit-images-hebdo.yml` | 14 |
+| **`~/campus-app/securite/PLAN-DURCISSEMENT.md`** : plan par phases et feuille de route d'amélioration continue (livrable fil rouge final) | 14 |

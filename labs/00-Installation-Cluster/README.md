@@ -43,45 +43,67 @@ Le **Campus Summer Portal** (frontend Nginx, API Spring Boot, base PostgreSQL) s
 
 ## Prérequis logiciels
 
-Les ateliers se font **sur l'instance `bootstrap`** : ton poste n'a besoin que d'un navigateur et d'un terminal. Vérifie ces trois listes avant le premier jour.
+Les ateliers 01 à 14 se font **sur ton poste** : tu écris les fichiers dans VS Code et tu lances les commandes dans ton terminal. `bootstrap` (exercice 2) ne sert qu'à créer le cluster AWS. Installe ces outils **avant le premier jour**.
 
 ### Sur ton poste
 
-| Élément | Pourquoi | Vérification |
+| Outil | Pourquoi | Vérification |
 | :--- | :--- | :--- |
-| Navigateur récent (Chrome, Firefox, Edge) | Console AWS, CloudShell, GitHub, Grafana | — |
-| Accès **AWS Academy Learner Lab** (invitation envoyée par le formateur) | Héberge `bootstrap` et le cluster | Bouton **Start Lab** accessible |
-| Compte **GitHub** personnel | Dépôt privé campus-app, GitHub Actions, registre GHCR (ateliers 03, 04, 05, 11) | Connexion sur github.com |
-| Terminal SSH (facultatif) : terminal intégré de Windows 10+, macOS ou Linux, ou **MobaXterm** sous Windows | Ouvrir plusieurs sessions sur `bootstrap` sans passer par CloudShell | `ssh -V` |
-| Éditeur de texte (facultatif) : **VS Code** | Lire les manifests et rédiger les livrables | — |
-| `kubectl` v1.30 (facultatif) | Piloter le cluster depuis ton poste (exercice 2, étape 7) | `kubectl version --client` |
+| **Docker Desktop** (Windows, macOS) ou Docker Engine + Compose (Linux) | Construire et lancer les conteneurs (ateliers 01 à 05, 13, 14) | `docker version` et `docker compose version` |
+| **Git** (sous Windows : Git for Windows, qui fournit aussi **Git Bash**) | Cloner le dépôt ; Git Bash lance les scripts d'auto-évaluation | `git --version` |
+| **VS Code** | Écrire les Dockerfiles, manifests et livrables | — |
+| **`kubectl`** v1.30 | Piloter le cluster (ateliers 06 à 14) | `kubectl version --client` |
+| **Helm** v3 | Installer campus-app et les outils dans le cluster (ateliers 06 à 14) | `helm version` |
+| **`jq`** | Filtrer les sorties JSON | `jq --version` |
+| Navigateur récent | Console AWS, CloudShell, GitHub, Grafana | — |
+| Accès **AWS Academy Learner Lab** | Héberge le cluster | Bouton **Start Lab** accessible |
+| Compte **GitHub** personnel | Dépôts, GitHub Actions, registre GHCR (ateliers 03, 04, 05, 11) | Connexion sur github.com |
 
-> **⚠️ Réseau d'entreprise.** Les ports **22** (SSH) et **6443** (API Kubernetes) doivent sortir vers AWS. S'ils sont filtrés, travaille entièrement depuis CloudShell avec la commande `bootstrap`.
+Installe ce qui manque :
 
-### Installé automatiquement sur `bootstrap` (exercice 2)
+**Windows (PowerShell)**
 
-| Outil | Version | Utilisé dans |
-| :--- | :--- | :--- |
-| Docker Engine, Buildx, Compose | dépôt officiel Docker | Ateliers 01 à 05, 14 |
-| `kubectl` | v1.30 | Ateliers 06 à 14 |
-| Helm | v3 | Ateliers 06 à 14 |
-| Terraform | dépôt HashiCorp | Atelier 09 (analyse statique uniquement) |
-| AWS CLI | v2 | Exercice 2 |
-| `git`, `jq`, `curl`, `unzip` | paquets Ubuntu | Tous |
+```powershell
+winget install Docker.DockerDesktop Git.Git Microsoft.VisualStudioCode Kubernetes.kubectl Helm.Helm jqlang.jq
+```
+
+**macOS (Bash)**
+
+```bash
+brew install --cask docker visual-studio-code
+brew install git kubectl helm jq
+```
+
+**Linux (Bash, Ubuntu)** : Docker Engine selon <https://docs.docker.com/engine/install/ubuntu/>, puis :
+
+```bash
+sudo apt-get install -y git jq
+sudo snap install kubectl --classic --channel=1.30/stable
+sudo snap install helm --classic
+```
+
+Ferme et rouvre ton terminal, puis vérifie : `docker version`, `kubectl version --client`, `helm version`, `jq --version`.
+
+> **⚠️ Réseau d'entreprise.** Le port **6443** (API Kubernetes) doit sortir vers AWS, et Docker Desktop doit pouvoir télécharger des images. Sinon, préviens le formateur avant la session.
 
 ### Installé par chaque atelier (`scripts/starter/`)
 
+Chaque atelier est **indépendant**. Son étape 0 lance deux scripts, en version **PowerShell** (`.ps1`, Windows) ou **Bash** (`.sh`, Linux et macOS) :
+
+- `01-installer-prerequis` installe les outils de l'atelier dans `~/.formation-securite/bin` (versions épinglées, empreintes SHA-256 vérifiées, sans effet si déjà présents) ;
+- `02-preparer-environnement` recrée son point de départ.
+
 | Outil | Version | Rôle | Utilisé dans |
 | :--- | :--- | :--- | :--- |
-| **Trivy** | 0.76.2 | Scanner de vulnérabilités des images et des configurations | Ateliers 03, 04, 05, 13, 14 |
-| **Kubesec** | 2.14.2 | Score de sécurité des manifests Kubernetes | Ateliers 09, 11 |
-| **Checkov** | 3.4.0 (environnement Python `~/.venv-securite`) | Analyse statique des manifests, charts Helm et Terraform | Ateliers 09, 11 |
-| **tfsec** | 1.28.14 | Analyse statique Terraform | Ateliers 09, 11 |
+| **Trivy** | 0.76.2 | Vulnérabilités des images et des configurations | Ateliers 03, 04, 05, 13, 14 |
+| **Hadolint** | 2.15.1 | Analyse des Dockerfiles | Ateliers 04, 05, 11 |
+| **Kubesec** | 2.14.2 | Score de sécurité des manifests | Ateliers 09, 11 |
+| **Checkov** | 3.4.0 (image Docker `bridgecrew/checkov`) | Analyse des manifests, charts et Terraform | Ateliers 09, 11 |
+| **tfsec** | 1.28.14 | Analyse Terraform | Ateliers 09, 11 |
+| **`gh`** | 2.65.0 | GitHub en ligne de commande | Ateliers 03, 04, 05, 11 |
 | **Docker Bench for Security** | 1.6.0 | Audit CIS de l'hôte Docker | Atelier 14 |
-| **Hadolint** | 2.15.1 (image `hadolint/hadolint:v2.15.1`) | Analyse statique des Dockerfiles | Ateliers 04, 05, 11 |
-| `openssl`, `python3-venv` | paquets Ubuntu | Certificats (atelier 06), environnement de Checkov | Ateliers 06, 09, 11 |
 
-Rien à installer ici : chaque atelier est **indépendant**. Son Étape 0 lance `scripts/starter/01-installer-prerequis.sh`, qui installe les outils dont il a besoin (versions épinglées, empreintes SHA-256 vérifiées, sans effet si déjà présents), puis `02-preparer-environnement.sh`, qui prépare son point de départ. Les composants du cluster (Gatekeeper, Loki, kube-prometheus-stack, Falco, kube-bench) sont installés par les ateliers qui les utilisent, avec une version de chart épinglée. Cet atelier 00 ne prépare que le cluster.
+Les composants du cluster (Gatekeeper, Loki, kube-prometheus-stack, Falco, kube-bench) sont installés par les ateliers qui les utilisent.
 
 ---
 
@@ -308,16 +330,25 @@ Les ateliers suivants appliquent des fichiers du dépôt depuis votre poste. Clo
 **Votre poste — Windows (PowerShell)**
 
 ```powershell
+# Autoriser les scripts .ps1 des ateliers (pour ton compte uniquement)
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
+# Cloner dans un dossier court : Windows limite les chemins à 260 caractères
+cd C:\
 git clone https://github.com/Rym28/-Formation-securite-docker-et-kubernetes.git formation
 cd formation
+# Ranger le kubeconfig téléchargé (dossier ignoré par Git)
 Move-Item "$HOME\Downloads\kubeconfig.yaml" .\labs\00-Installation-Cluster\terraform\kubeconfig.yaml -Force
 ```
+
+Pas les droits d'écrire dans `C:\` ? Clone dans `$HOME\formation` : ce chemin reste court.
 
 **Votre poste — Linux / macOS (Bash)**
 
 ```bash
+# Cloner le dépôt de formation
 git clone https://github.com/Rym28/-Formation-securite-docker-et-kubernetes.git formation
 cd formation
+# Ranger le kubeconfig téléchargé (dossier ignoré par Git)
 mv ~/Downloads/kubeconfig.yaml labs/00-Installation-Cluster/terraform/kubeconfig.yaml
 ```
 

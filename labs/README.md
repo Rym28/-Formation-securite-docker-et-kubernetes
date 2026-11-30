@@ -20,8 +20,11 @@ La version livrée est **volontairement non durcie**. Tu travailles toujours dan
 
 - Les ateliers sont rangés dans **4 dossiers**, un par bloc du programme : `01-Sécurité des conteneurs`, `02-Sécurité Kubernetes`, `03-Intégrer la sécurité Kubernetes dans les pipelines et la supervision`, `04-Limiter-Impact-Compromission-Amelioration-Continue`. Chaque dossier a son propre `README.md` (objectifs, ateliers, livrables).
 - Chaque atelier dure **45 à 85 min** et suit l'histoire du précédent, mais il est **indépendant** : son **Étape 0** lance les scripts de son dossier `scripts/starter/` :
-  - `01-installer-prerequis.sh` installe les outils dont il a besoin (versions épinglées, empreintes vérifiées) ;
-  - `02-preparer-environnement.sh` prépare son point de départ (copie de campus-app, déploiement…), en sauvegardant ton travail précédent.
+  - `01-installer-prerequis` installe les outils dont il a besoin (versions épinglées, empreintes vérifiées) ;
+  - `02-preparer-environnement` prépare son point de départ (copie de campus-app, déploiement…), en sauvegardant ton travail précédent ;
+  - chaque script existe en `.ps1` (**Windows PowerShell**) et en `.sh` (**Linux / macOS**) ; quand une commande diffère, le README la donne dans les deux variantes.
+- Tu travailles **depuis ton poste** : Docker Desktop pour le Module 1, puis le cluster AWS piloté à distance par `kubectl` et `helm` (fichier `KUBECONFIG` produit par l'atelier 00).
+- Les fichiers fournis (avec parfois des trous à compléter) sont à **inspecter dans VS Code** avant de les utiliser : les premières questions de chaque atelier portent sur eux.
 - Tu peux donc faire n'importe quel atelier seul, ou reprendre après un retard : seul le cluster de l'atelier 00 est un prérequis.
 - Chaque exercice contient des questions **« À toi de répondre »** et des **indices repliés** : ouvre-les seulement si tu bloques.
 - Chaque atelier se termine par ses **critères de validation**. Les ateliers marqués 🎯 sont les ateliers fil rouge des modules : ils produisent un livrable évalué.

@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: "docker"            # images de base des Dockerfiles, y compris épinglées par digest
+    directories: ["/backend", "/frontend", "/notifier"]
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "maven"             # dépendances du backend
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "pip"               # dépendances du notifier
+    directory: "/notifier"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"    # actions utilisées par les workflows
+    directory: "/"
+    schedule:
+      interval: "weekly"

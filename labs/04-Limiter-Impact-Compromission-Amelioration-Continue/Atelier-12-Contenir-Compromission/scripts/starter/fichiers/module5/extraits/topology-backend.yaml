@@ -1,0 +1,5 @@
+# À coller dans templates/backend.yaml, juste au-dessus de la ligne « containers: » du modèle de pod
+      {{- with .Values.backend.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

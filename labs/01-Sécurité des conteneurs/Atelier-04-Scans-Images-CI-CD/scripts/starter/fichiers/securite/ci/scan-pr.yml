@@ -1,0 +1,42 @@
+name: Scan des images (pull request)
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["backend/**", "notifier/**", ".trivyignore", ".github/workflows/scan-pr.yml"]
+
+permissions:
+  contents: read                       # lecture seule : une pull request ne publie jamais rien
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.76.2
+  HADOLINT_IMAGE: hadolint/hadolint:v2.15.1
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false                 # un composant en échec n'arrête pas l'analyse des autres
+      matrix:
+        composant: [backend, notifier]
+    steps:
+      - name: Récupérer le code de la pull request
+        uses: actions/checkout@v4.2.2
+
+      - name: Linter le Dockerfile
+        run: docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold error - < ${{ matrix.composant }}/Dockerfile
+
+      - name: Construire l'image
+        run: docker build -t "pr-${{ matrix.composant }}:${{ github.sha }}" ${{ matrix.composant }}
+
+      - name: Scanner l'image et publier le verdict dans le résumé
+        run: |
+          docker save "pr-${{ matrix.composant }}:${{ github.sha }}" -o image.tar
+          set +e
+          docker run --rm -v "$PWD:/src:ro" -w /src -v "$HOME/.cache/trivy:/root/.cache/trivy" "$TRIVY_IMAGE" \
+            image --input image.tar --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed \
+            --exit-code 1 --format table > rapport.txt
+          code=$?
+          set -e
+          { echo "### ${{ matrix.composant }} : $([ $code -eq 0 ] && echo 'conforme' || echo 'BLOQUÉ')"; echo '```'; head -c 60000 rapport.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code

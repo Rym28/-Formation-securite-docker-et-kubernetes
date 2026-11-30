@@ -1,0 +1,5 @@
+# Images actuellement déployées, toujours référencées par digest (une par ligne)
+# Mis à jour par chaque déploiement en production.
+# À COMPLÉTER : remplace les deux <DIGEST_…> (64 caractères hexadécimaux après sha256:)
+ghcr.io/<TON_COMPTE>/campus-backend@sha256:<DIGEST_DE_L_EXERCICE_1>
+docker.io/regaieg/campus@sha256:<DIGEST_ANCIENNE_IMAGE>

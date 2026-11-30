@@ -1,87 +1,79 @@
 # Atelier 01 — Analyser les risques d'une architecture conteneurisée
 
-> **Module Dawan : 1 — Comprendre les risques et principes de sécurité des conteneurs** · **Objectifs visés : 1 et 2** · **Jour 1** · **Durée : ≈ 45 min** · 🎯 **Atelier fil rouge du Module 1**
+> **Module 1** · **Objectifs 1 et 2** · **Jour 1** · **≈ 45 min** · 🎯 **Atelier fil rouge du Module 1**
 
-## Objectifs pédagogiques
+**À la fin, tu sauras :**
 
-- Tu sauras **distinguer** l'isolation d'un conteneur de celle d'une machine virtuelle, preuves à l'appui.
-- Tu sauras **inventorier** la surface d'attaque d'une image (utilisateur, outils, distribution, couches).
-- Tu sauras **cartographier** l'exposition réseau et les secrets lisibles d'une pile Docker Compose.
-- Tu sauras **rattacher** chaque risque observé à une recommandation du CIS Docker Benchmark.
-- Tu sauras **rédiger** une liste de risques argumentée (livrable fil rouge du Module 1 : `RISQUES.md`).
+- montrer qu'un conteneur n'est pas une machine virtuelle ;
+- inventorier la surface d'attaque d'une image et d'une pile Docker Compose ;
+- rédiger une liste de risques argumentée, rattachée au CIS Docker Benchmark (`RISQUES.md`).
 
-**La règle : un risque sans preuve est une opinion. Chaque risque listé s'appuie sur une commande ou une observation reproductible.**
+**La règle :** un risque sans preuve est une opinion. Chaque risque s'appuie sur une commande.
 
----
+**Le fil rouge.** Le *Campus Summer Portal* publie des offres de stage. Le navigateur appelle le **frontend NGINX**, qui relaie `/api/*` vers le **backend Spring Boot**, qui lit et écrit dans **PostgreSQL**. En local, le compose ajoute pgAdmin et Prometheus. Cet atelier ne corrige rien : il **mesure** et **documente**.
 
-## Contexte métier
-
-Le Campus Summer Portal tourne « tel quel » sur ta machine : le backend Java s'exécute en **root**, PostgreSQL écoute sur toutes les interfaces de l'hôte avec le mot de passe `campus`, pgAdmin et Prometheus sont tirés en `:latest`. Un attaquant qui obtient une exécution de code dans le backend se retrouve root, avec un shell, un gestionnaire de paquets et un accès direct à la base. Et rien, dans la chaîne de livraison, n'empêche une image vulnérable d'atteindre le registre. Avant de corriger quoi que ce soit, tu vas **regarder cette pile avec les yeux d'un attaquant** et nommer ses risques.
-
-### Le fil rouge — Campus Summer Portal
-
-Le portail « Horizon Stages » de l'Université Horizon publie des offres de stage et reçoit des candidatures. Le navigateur appelle le **frontend NGINX**, qui relaie `/api/*` et `/actuator/*` vers le **backend Spring Boot** ; le backend lit et écrit dans **PostgreSQL** et expose ses métriques sur `/actuator/prometheus`. En local, `docker-compose.local.yml` ajoute pgAdmin et Prometheus.
-
-| Composant | Image (compose d'origine) | Port conteneur | Publié sur l'hôte |
-| :--- | :--- | :--- | :--- |
-| Frontend | `nginxinc/nginx-unprivileged:1.27-alpine` | 8080 | `0.0.0.0:8081` |
-| Backend | construite depuis `backend/Dockerfile` (runtime `eclipse-temurin:21-jre`) | 8080 | `0.0.0.0:8080` |
-| PostgreSQL | `postgres:16-alpine` | 5432 | `0.0.0.0:5432` |
-| pgAdmin | `dpage/pgadmin4:latest` | 80 | `0.0.0.0:5050` |
-| Prometheus | `prom/prometheus:latest` | 9090 | `0.0.0.0:9090` |
-
-Endpoints utiles : `GET /api/dashboard`, `GET /api/departments`, `GET /api/internships`, `GET|POST /api/applications`, `/actuator/health`, `/actuator/info`, `/actuator/prometheus`.
-
-Dans les ateliers 01 à 05, tu attaques puis durcis **l'image backend** (`campus-backend:1.0.0` → `campus-backend:1.1.0`), **l'exécution** de toute la pile (`docker-compose.securise.yml`) et **la chaîne de publication** (GHCR + GitHub Actions). Tout se passe en Docker sur l'EC2 de lab : pas de Kubernetes ici. Cet atelier-ci ne corrige rien : il **mesure** et **documente**.
+> **🖥️ Où taper les commandes ?**
+> Sur **ton poste**, dans un terminal : **PowerShell** sous Windows, **Terminal** sous macOS ou Linux. Docker Desktop doit être démarré.
+> Quand une commande diffère selon le système, elle est donnée en deux variantes : **Windows (PowerShell)** et **Linux / macOS (Bash)**. Sinon, le bloc est le même partout.
 
 ---
 
 ## Étape 0 — Préparer l'environnement (≈ 10 min)
 
-**Objectif :** disposer des outils, d'une copie fraîche de campus-app et d'une machine sans restes d'un passage précédent.
+1. Démarre **Docker Desktop** et attends l'état « Engine running ».
+2. Ouvre un terminal et place-toi à la racine de ton clone du dépôt de formation (`formation`, atelier 00, étape 7.2).
+3. Va dans le dossier de l'atelier, puis lance les deux scripts du starter :
 
-Le dossier `scripts/starter/` de l'atelier prépare ce point de départ, que tu aies déjà travaillé sur campus-app ou non :
+**Windows (PowerShell)**
 
-| Fichier | Contenu |
-| :--- | :--- |
-| `01-installer-prerequis.sh` | Vérifie les outils de base de `bootstrap` (Docker, Docker Compose, `git`, `jq`, `curl`, `ss`), l'accès au démon Docker et l'espace disque libre (au moins 8 Go pour les images Maven/JDK). Cet atelier n'a besoin d'**aucun outil supplémentaire**. |
-| `02-preparer-environnement.sh` | Arrête les piles campus-app d'un passage précédent (conteneurs, réseaux, volumes), **sauvegarde** ton ancien `~/campus-app` dans `~/campus-app.sauvegarde-<date>`, puis copie une version fraîche et non durcie de campus-app dans `~/campus-app`, avec un dossier `securite/` vide. |
+```powershell
+# Aller dans le dossier de l'atelier (depuis la racine du dépôt de formation)
+cd "labs\01-Sécurité des conteneurs\Atelier-01-Risques-Conteneurs"
+# Vérifier et installer les outils de l'atelier
+.\scripts\starter\01-installer-prerequis.ps1
+# Recréer le point de départ de l'atelier dans ~/campus-app
+.\scripts\starter\02-preparer-environnement.ps1
+```
 
-Connecte-toi à `bootstrap`, place-toi dans le dossier de l'atelier (dans `~/formation`, ton clone du dépôt de formation), puis lance les deux scripts :
+**Linux / macOS (Bash)**
 
 ```bash
-cd ~/formation/labs/"01-Sécurité des conteneurs"/Atelier-01-Risques-Conteneurs
+# Aller dans le dossier de l'atelier (depuis la racine du dépôt de formation)
+cd "labs/01-Sécurité des conteneurs/Atelier-01-Risques-Conteneurs"
+# Vérifier et installer les outils de l'atelier
 bash scripts/starter/01-installer-prerequis.sh
+# Recréer le point de départ de l'atelier dans ~/campus-app
 bash scripts/starter/02-preparer-environnement.sh
 ```
 
-Résultat attendu : chaque outil marqué `ok`, puis le contenu de `~/campus-app` (notamment `backend`, `frontend`, `docker-compose.local.yml`, `securite`) et la dernière ligne `==> Environnement prêt pour l'atelier 01`. Si le script annonce une sauvegarde, tes anciens fichiers restent récupérables dans le dossier `~/campus-app.sauvegarde-<date>` qu'il indique.
+**Résultat attendu :** chaque outil marqué `ok`, puis la ligne `==> Environnement prêt pour l'atelier 01`. Une copie fraîche de l'application est dans `~/campus-app` (`C:\Users\<toi>\campus-app` sous Windows). Si une sauvegarde est annoncée, ton ancien travail y reste.
 
-Tu travailles **toujours dans ta copie `~/campus-app`**, jamais dans le dépôt de formation :
-
-```bash
-cd ~/campus-app && ls
-```
+4. Ouvre le dossier `~/campus-app` dans **VS Code** (*Fichier → Ouvrir le dossier*). Tu y travailles pendant tout le Module 1, jamais dans le dépôt de formation.
 
 <details>
-<summary><strong>💡 Indice : le dossier <code>~/formation</code> n'existe pas</strong></summary>
+<summary><strong>💡 Indice : « l'exécution de scripts est désactivée sur ce système »</strong></summary>
 
-Le dépôt de formation est cloné dans `~/formation` par le script d'installation de `bootstrap` (atelier 00). Si ton clone est ailleurs, remplace `~/formation` par son chemin : les scripts se repèrent par rapport à leur propre dossier et trouvent `campus-app/` à la racine du dépôt.
+Autorise une fois les scripts locaux pour ton compte, puis relance :
+
+```powershell
+# Autoriser les scripts locaux pour ton compte (une seule fois)
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
 
 </details>
-
-**Pendant que les scripts tournent**, relis le tableau du fil rouge ci-dessus et repère, rien qu'à la lecture, les composants qui te semblent les plus exposés : tu confronteras cette intuition aux mesures des exercices 1 et 2.
 
 <details>
 <summary><strong>Repartir de zéro</strong></summary>
 
-Si l'atelier part dans une mauvaise direction (pile à moitié démarrée, fichiers modifiés par erreur), arrête la pile, supprime l'image de référence, puis relance le script de préparation : il met `~/campus-app` de côté dans `~/campus-app.sauvegarde-<date>` et recrée une copie fraîche.
+Arrête la pile, supprime l'image de référence, puis relance `02-preparer-environnement` (il sauvegarde `~/campus-app` avant de le recréer) :
 
 ```bash
-cd ~/campus-app && docker compose -f docker-compose.local.yml down -v
-docker rmi campus-backend:1.0.0 2>/dev/null || true
-cd ~/formation/labs/"01-Sécurité des conteneurs"/Atelier-01-Risques-Conteneurs
-bash scripts/starter/02-preparer-environnement.sh
+# Aller dans ta copie de l'application
+cd ~/campus-app
+# Arrêter la pile d'origine et supprimer ses volumes
+docker compose -f docker-compose.local.yml down -v
+# Supprimer l'image de référence
+docker rmi campus-backend:1.0.0
 ```
 
 </details>
@@ -90,65 +82,89 @@ bash scripts/starter/02-preparer-environnement.sh
 
 ## Exercice 1 — Démarrer la pile et constater qu'un conteneur n'est pas une VM (≈ 10 min)
 
-> **Ce que tu vas comprendre :** un conteneur n'est qu'un processus de l'hôte qui partage son noyau. Sans espace de noms utilisateur, son root **est** le root de l'hôte.
-
 ### Étape 1 — Démarrer la pile d'origine
 
-**Objectif :** lancer campus-app exactement comme le livre l'équipe de développement.
+Place-toi dans ta copie de l'application, puis démarre la pile telle que l'équipe la livre :
 
 ```bash
+# Aller dans ta copie de l'application
 cd ~/campus-app
+# Construire les images et démarrer la pile d'origine en arrière-plan
 docker compose -f docker-compose.local.yml up -d --build
 ```
 
-Le build Maven prend quelques minutes. **Pendant ce temps**, ouvre `docker-compose.local.yml` et `backend/Dockerfile` et note tout ce qui te choque. Quand tout est démarré :
+Le build Maven prend quelques minutes. **Pendant ce temps**, ouvre dans VS Code `docker-compose.local.yml` et `backend/Dockerfile`, et note tout ce qui te choque.
+
+Quand la commande rend la main, vérifie les services et interroge l'API :
+
+**Windows (PowerShell)**
+
+```powershell
+# Lister les services de la pile et leur état
+docker compose -f docker-compose.local.yml ps
+# Interroger l'API et afficher le premier département
+curl.exe -s http://localhost:8081/api/departments | jq '.[0]'
+```
+
+**Linux / macOS (Bash)**
 
 ```bash
+# Lister les services de la pile et leur état
 docker compose -f docker-compose.local.yml ps
+# Interroger l'API et afficher le premier département
 curl -s http://localhost:8081/api/departments | jq '.[0]'
 ```
 
-Donne à l'image backend construite par Compose le nom de référence de l'atelier :
+**Résultat attendu :** 5 services `running`, puis un département au format JSON. Si l'API ne répond pas encore, attends 30 secondes : Spring Boot démarre.
+
+Donne à l'image backend un nom stable, utilisé par tous les ateliers du module :
 
 ```bash
+# Donner à l'image backend un nom stable
 docker tag campus-app-campus-backend:latest campus-backend:1.0.0
+# Lister les versions de l'image backend
 docker images campus-backend
 ```
 
 > **❓ À toi de répondre**
-> 1. Pendant le build, qu'as-tu noté de choquant dans `docker-compose.local.yml` et `backend/Dockerfile` ? Garde ta liste : tu la confronteras aux mesures des étapes suivantes.
-> 2. Pourquoi l'atelier a-t-il besoin d'un nom d'image stable (`campus-backend:1.0.0`) plutôt que du nom généré par Compose ?
+> 1. Qu'as-tu noté de choquant dans le compose et le Dockerfile ? Garde ta liste pour les étapes suivantes.
+> 2. Pourquoi un nom stable (`campus-backend:1.0.0`) plutôt que le nom généré par Compose ?
 
 <details>
-<summary><strong>💡 Indice : la commande <code>docker tag</code> échoue</strong></summary>
+<summary><strong>💡 Indice : <code>docker tag</code> échoue</strong></summary>
 
-Compose nomme l'image `<nom du projet>-<nom du service>`, et le nom du projet est celui du dossier. Si tu n'as pas copié campus-app dans `~/campus-app` exactement, le nom diffère : retrouve-le avec `docker images | grep campus-backend`.
+Compose nomme l'image `<dossier>-<service>`. Si ton dossier ne s'appelle pas `campus-app`, retrouve le nom avec `docker images`.
 
 </details>
 
 ### Étape 2 — Constater qu'un conteneur n'est pas une VM
 
-**Objectif :** mesurer ce que l'isolation d'un conteneur ne fournit pas.
+Une VM a son propre noyau. Un conteneur est un **processus** de la machine qui exécute Docker, et il partage son noyau. Avec Docker Desktop, cette machine est une petite VM Linux cachée.
 
-Une VM embarque son propre noyau, isolé par l'hyperviseur. Un conteneur n'est qu'un **processus de l'hôte**, cloisonné par des namespaces et des cgroups, qui partage le noyau de l'hôte.
+Affiche le noyau vu par deux conteneurs différents, puis cherche le processus Java depuis cette machine hôte :
 
 ```bash
-echo "Noyau de l'hôte      : $(uname -r)"
-echo "Noyau du conteneur   : $(docker exec campus-backend-local uname -r)"
-ps -eo user,pid,cmd | grep '[j]ava -jar'
+# Noyau vu par un conteneur Alpine
+docker run --rm alpine:3.20 uname -r
+# Noyau vu par le conteneur backend
+docker exec campus-backend-local uname -r
+# Lister les processus de l'hôte Docker (repère java -jar et son utilisateur)
+docker run --rm --pid host alpine:3.20 ps -o user,pid,args
 ```
 
+**Résultat attendu :** le même noyau deux fois. Dans la liste des processus, repère la ligne `java -jar /app/app.jar` et la colonne `USER`.
+
 > **❓ À toi de répondre**
-> 1. Que t'apprennent ces trois lignes ?
->    - A) Le conteneur a son propre noyau et son processus est invisible depuis l'hôte
+> 1. Que t'apprennent ces commandes ?
+>    - A) Chaque conteneur a son propre noyau, et son processus est invisible depuis l'hôte
 >    - B) Même noyau, et le processus Java apparaît sur l'hôte, exécuté par `root`
->    - C) Même noyau, mais le processus apparaît sous l'utilisateur `ubuntu`
-> 2. Une faille du noyau est exploitée depuis le conteneur : qui est touché ? Compare avec la même faille exploitée dans une machine virtuelle.
+>    - C) Même noyau, mais le processus apparaît sous un utilisateur ordinaire
+> 2. Une faille du noyau est exploitée depuis un conteneur : qui est touché ? Et dans une VM ?
 
 <details>
-<summary><strong>💡 Indice : lire la sortie de <code>ps</code></strong></summary>
+<summary><strong>💡 Indice : lire la liste des processus</strong></summary>
 
-La première colonne de `ps -eo user,pid,cmd` est l'utilisateur **de l'hôte** qui exécute le processus. Demande-toi ce qu'un hyperviseur place entre une VM et l'hôte, et ce que Docker place entre un conteneur et l'hôte.
+`--pid host` montre les processus de l'hôte Docker. La colonne `USER` est l'utilisateur **de l'hôte**. Qu'est-ce qu'un hyperviseur place entre une VM et l'hôte ? Et Docker ?
 
 </details>
 
@@ -156,76 +172,99 @@ La première colonne de `ps -eo user,pid,cmd` est l'utilisateur **de l'hôte** q
 
 ## Exercice 2 — Cartographier la surface d'attaque (≈ 12 min)
 
-> **Ce que tu vas comprendre :** sans rien exploiter, un attaquant trouve déjà dans cette pile un compte root, des outils, des ports ouverts et des mots de passe en clair.
-
 ### Étape 1 — Inventorier ce que l'attaquant trouve dans le backend
 
-**Objectif :** mesurer la surface d'attaque de l'image `campus-backend:1.0.0`.
+Lance ces commandes **dans le conteneur** backend : utilisateur, outils présents, distribution, taille et couches de l'image.
 
 ```bash
+# Utilisateur du processus backend
 docker exec campus-backend-local id
-docker exec campus-backend-local sh -c 'for t in bash sh apt apt-get dpkg curl wget perl python3 nc; do command -v $t >/dev/null && echo "présent : $t"; done'
-docker exec campus-backend-local sh -c 'grep -E "^(NAME|VERSION)=" /etc/os-release'
+# Chercher les outils utiles à un attaquant dans le backend
+docker exec campus-backend-local sh -c 'for t in bash sh apt apt-get dpkg curl wget perl python3 nc; do command -v $t >/dev/null && echo present: $t; done'
+# Distribution de l'image backend
+docker exec campus-backend-local grep -e ^NAME= -e ^VERSION= /etc/os-release
+# Afficher la taille de l'image backend
 docker images campus-backend:1.0.0 --format 'Taille : {{.Size}}'
-docker history campus-backend:1.0.0 --format '{{.Size}}\t{{.CreatedBy}}' | head -15
+# Couches de l'image : taille et instruction qui les a créées
+docker history campus-backend:1.0.0 --format '{{.Size}}\t{{.CreatedBy}}'
 ```
 
 > **❓ À toi de répondre**
 > 1. Qu'est-ce qui sert l'application, et qu'est-ce qui sert l'attaquant ?
-> 2. Dans `docker history`, quelles couches viennent de l'image de base et lesquelles de ton Dockerfile ?
+> 2. Dans `docker history`, quelles couches viennent de l'image de base, et lesquelles du Dockerfile ?
 
 <details>
-<summary><strong>💡 Indice : de quoi l'application a-t-elle vraiment besoin ?</strong></summary>
+<summary><strong>💡 Indice : de quoi l'application a-t-elle besoin ?</strong></summary>
 
-Relis la dernière ligne de `backend/Dockerfile` (`ENTRYPOINT`) : elle dit exactement ce qu'il faut pour démarrer le backend. Tout outil de la liste qui n'y figure pas est disponible pour quelqu'un d'autre.
+Relis la ligne `ENTRYPOINT` de `backend/Dockerfile`. Tout outil qui n'y sert pas est disponible pour quelqu'un d'autre.
 
 </details>
 
 ### Étape 2 — Cartographier l'exposition réseau et les secrets
 
-**Objectif :** repérer ce qui est joignable et ce qui est lisible sans aucune exploitation.
+Liste les ports publiés, les images et mots de passe du compose, les variables du backend, puis ce que révèle l'Actuator :
+
+**Windows (PowerShell)**
+
+```powershell
+# Lister les conteneurs et leurs ports publiés
+docker ps --format '{{.Names}}  {{.Ports}}'
+# Repérer images, mots de passe et ports dans le compose
+Select-String -Path docker-compose.local.yml -Pattern 'image:|PASSWORD|ports:|- "'
+# Variables d'environnement du backend (mots de passe compris)
+docker inspect campus-backend-local --format '{{json .Config.Env}}' | jq
+# Lire l'état de santé détaillé exposé par l'Actuator
+curl.exe -s http://localhost:8081/actuator/health | jq
+# Lire les informations exposées par l'Actuator
+curl.exe -s http://localhost:8081/actuator/info | jq
+```
+
+**Linux / macOS (Bash)**
 
 ```bash
-sudo ss -tlnp | grep -E ':(5432|5050|9090|8080|8081)\b'
+# Lister les conteneurs et leurs ports publiés
+docker ps --format '{{.Names}}  {{.Ports}}'
+# Repérer images, mots de passe et ports dans le compose
 grep -nE 'image:|PASSWORD|ports:|- "' docker-compose.local.yml
+# Variables d'environnement du backend (mots de passe compris)
 docker inspect campus-backend-local --format '{{json .Config.Env}}' | jq
+# Lire l'état de santé détaillé exposé par l'Actuator
 curl -s http://localhost:8081/actuator/health | jq
+# Lire les informations exposées par l'Actuator
 curl -s http://localhost:8081/actuator/info | jq
 ```
 
-Teste maintenant l'accès direct à la base **depuis l'hôte**, avec le mot de passe lu dans le compose :
+Connecte-toi maintenant à la base **comme le ferait n'importe qui sur ton réseau**, avec le mot de passe lu dans le compose :
 
 ```bash
-docker run --rm --network host postgres:16-alpine \
-  psql "postgresql://campus:campus@127.0.0.1:5432/campus" -c '\dt'
+# Se connecter à PostgreSQL par le port publié et lister les tables
+docker run --rm --add-host=host.docker.internal:host-gateway postgres:16-alpine psql "postgresql://campus:campus@host.docker.internal:5432/campus" -c '\dt'
 ```
 
-> **⚠️ Docker et le pare-feu :** les ports publiés sont écrits directement dans les règles `iptables` par Docker, **en contournant `ufw`**. Seul le groupe de sécurité AWS protège encore 5432, 5050 et 9090 sur cette EC2. Une règle de groupe de sécurité trop large, et la base des candidatures est sur Internet.
+**Résultat attendu :** la liste des 3 tables de l'application.
+
+> **⚠️ Ports publiés sur `0.0.0.0`.** Docker publie ces ports sur **toutes les interfaces de ton poste** : un voisin sur le même Wi-Fi peut joindre PostgreSQL, pgAdmin et Prometheus. Sur un serveur Linux, Docker contourne même le pare-feu `ufw`.
 
 > **❓ À toi de répondre**
-> 1. Combien de « portes » as-tu trouvées sans rien exploiter ?
-> 2. Pourquoi `/actuator/health` est-il intéressant pour un attaquant, alors qu'il ne renvoie « que » l'état de santé ?
+> 1. Combien de « portes » as-tu trouvées, sans rien exploiter ?
+> 2. Pourquoi `/actuator/health` intéresse-t-il un attaquant ?
 
 <details>
 <summary><strong>💡 Indice : compter les « portes »</strong></summary>
 
-Une porte, c'est un port publié sur `0.0.0.0`, un mot de passe lisible sans exploitation, un endpoint d'administration ou de diagnostic accessible, ou une image dont le contenu peut changer sans que tu le saches (`:latest`). Reprends chaque ligne de sortie des commandes ci-dessus avec cette grille.
+Une porte : un port publié sur `0.0.0.0`, un mot de passe lisible, un endpoint de diagnostic accessible, une image `:latest` dont le contenu peut changer.
 
 </details>
 
 ---
 
-## Exercice 3 — Rédiger la liste des risques (livrable fil rouge Module 1) (≈ 13 min)
-
-> **Ce que tu vas comprendre :** un référentiel public (CIS Docker Benchmark) transforme une impression de « pile mal sécurisée » en une liste de risques priorisée, opposable et réutilisable.
+## Exercice 3 — Rédiger la liste des risques (≈ 13 min)
 
 ### Étape 1 — Rattacher les risques au CIS Docker Benchmark
 
-**Objectif :** formaliser les risques de l'architecture campus-app et les rattacher au CIS Docker Benchmark.
+Le **CIS Docker Benchmark** est le référentiel public de configuration sécurisée de Docker. Voici les recommandations utiles ici (v1.6.0) :
 
-Le **CIS Docker Benchmark** est le référentiel public de configuration sécurisée de Docker (hôte, démon, images, exécution). Les fournisseurs cloud publient des recommandations équivalentes pour leurs registres et runtimes (ECR, ACR, Artifact Registry). Les numéros ci-dessous suivent la v1.6.0 : vérifie-les dans la version que ta structure applique.
-
-| Section CIS (v1.6.0) | Recommandation |
+| Section CIS | Recommandation |
 | :--- | :--- |
 | 4.1 | Créer un utilisateur pour le conteneur (pas de root) |
 | 4.2 | N'utiliser que des images de base de confiance |
@@ -235,23 +274,21 @@ Le **CIS Docker Benchmark** est le référentiel public de configuration sécuri
 | 4.10 | Ne pas stocker de secrets dans les Dockerfiles |
 | 5.3 | Restreindre les capabilities Linux |
 | 5.5 | Ne pas monter de répertoires sensibles de l'hôte |
-| 5.8 / 5.13 | N'ouvrir que les ports nécessaires / lier le trafic entrant à une interface précise |
+| 5.8 / 5.13 | N'ouvrir que les ports nécessaires / les lier à une interface précise |
 | 5.10 / 5.28 | Limiter la mémoire / le nombre de processus |
-| 5.12 | Monter le système de fichiers racine en lecture seule |
-| 5.25 | Empêcher l'acquisition de privilèges supplémentaires (`no-new-privileges`) |
+| 5.12 | Système de fichiers racine en lecture seule |
+| 5.25 | Empêcher l'acquisition de privilèges (`no-new-privileges`) |
 | 5.31 | Ne pas monter le socket Docker dans un conteneur |
 
 > **❓ À toi de répondre**
-> 1. Parmi ces recommandations, lesquelles portent sur l'**image** (ce qui est construit) et lesquelles sur l'**exécution** (la façon de lancer le conteneur) ?
+> Lesquelles portent sur l'**image**, et lesquelles sur l'**exécution** ?
 
 ### Étape 2 — Rédiger `RISQUES.md`
 
-**Objectif :** produire le livrable du Module 1.
+1. Dans VS Code, crée le fichier `securite/RISQUES.md` (dans `~/campus-app`).
+2. Colle ce gabarit. Les risques R1 et R2 sont déjà rédigés pour te montrer le niveau de détail attendu :
 
-Crée le fichier du livrable :
-
-```bash
-cat > ~/campus-app/securite/RISQUES.md << 'EOF'
+```markdown
 # Risques de l'architecture campus-app (exécution Docker Compose d'origine)
 
 Auteur : <ton nom> — Date : <date>
@@ -260,7 +297,7 @@ Périmètre : docker-compose.local.yml, backend/Dockerfile, frontend/Dockerfile
 | # | Risque | Composant | Preuve (commande / observation) | Impact si exploité | Réf. CIS Docker | Corrigé en |
 | :-- | :--- | :--- | :--- | :--- | :--- | :--- |
 | R1 | Processus applicatif exécuté en root | backend | `docker exec campus-backend-local id` → uid=0 | Exécution de code = root dans le conteneur, UID 0 sur l'hôte en cas d'évasion | 4.1 | Atelier 02 |
-| R2 | Base de données publiée sur toutes les interfaces | postgres | `ss -tlnp` → 0.0.0.0:5432 ; `psql` depuis l'hôte OK | Lecture/modification des candidatures si le port devient joignable | 5.8, 5.13 | Atelier 02 |
+| R2 | Base de données publiée sur toutes les interfaces | postgres | `docker ps` → 0.0.0.0:5432 ; `psql` depuis le réseau OK | Lecture/modification des candidatures par un voisin du réseau | 5.8, 5.13 | Atelier 02 |
 | R3 | | | | | | |
 | R4 | | | | | | |
 | R5 | | | | | | |
@@ -275,45 +312,20 @@ Périmètre : docker-compose.local.yml, backend/Dockerfile, frontend/Dockerfile
 
 ## Risques qui relèvent de Kubernetes (à reprendre aux Modules 3 et 4)
 -
-EOF
 ```
 
-Complète **au moins 8 risques** à partir des exercices 1 et 2 (images `latest`, absence de digest, outils dans l'image, image Ubuntu complète, mots de passe en clair, pgAdmin exposé, Actuator bavard et relayé, capabilities par défaut, système de fichiers inscriptible, pas de limite mémoire/processus, pas de scan…). Garde la colonne « Corrigé en » à jour au fil des ateliers 02 à 04.
+3. Complète **au moins 8 risques** avec tes preuves des exercices 1 et 2, puis enregistre.
 
-> **💡** Ce fichier est réutilisé à la fin de la formation (Module 5, plan de durcissement par étapes). Soigne la colonne « Preuve » : un risque sans preuve est une opinion.
+> **💡** Ce fichier te suit jusqu'au plan de durcissement final (Module 5). Soigne la colonne « Preuve ».
 
 > **❓ À toi de répondre**
-> 1. Quels sont tes 3 risques prioritaires ? Justifie l'ordre par la combinaison « facilité d'exploitation × impact ».
-> 2. Quel risque de ta liste ne pourra **pas** être corrigé au niveau de Docker, et devra l'être dans Kubernetes ?
+> 1. Quels sont tes 3 risques prioritaires ? Justifie par « facilité d'exploitation × impact ».
+> 2. Quel risque ne pourra **pas** être corrigé au niveau de Docker, mais dans Kubernetes ?
 
 <details>
 <summary><strong>💡 Indice : je bloque à 5 ou 6 risques</strong></summary>
 
-Reprends une à une les sections CIS du tableau de l'étape 1 et demande-toi, pour chacune : « ai-je observé dans l'exercice 1 ou 2 une preuve que cette recommandation n'est pas respectée ? ». Les capabilities par défaut (5.3), le système de fichiers inscriptible (5.12), l'absence de limite mémoire et processus (5.10 / 5.28) et l'absence de `HEALTHCHECK` (4.6) sont des risques à part entière, même si tu ne les as pas encore exploités.
-
-</details>
-
----
-
-## Et pour l'atelier suivant ?
-
-L'[atelier 02](../Atelier-02-Durcir-Image-Execution/README.md) durcit l'image backend puis l'exécution de la pile. Il repart de son propre `scripts/starter/` : son script de préparation sauvegarde ton `~/campus-app`, recrée une copie fraîche, redémarre la pile d'origine et reconstruit `campus-backend:1.0.0`. Tu peux garder ton travail en place : ton `securite/RISQUES.md` est repris automatiquement depuis la sauvegarde.
-
-## Nettoyage
-
-Rien d'obligatoire : le script de préparation de l'atelier 02 arrête lui-même la pile d'origine.
-
-<details>
-<summary><strong>Nettoyage complet (si tu t'arrêtes ici)</strong></summary>
-
-```bash
-cd ~/campus-app
-docker compose -f docker-compose.local.yml down -v
-docker rmi campus-backend:1.0.0 campus-app-campus-backend:latest 2>/dev/null || true
-docker image prune -f
-```
-
-Garde `~/campus-app/securite/RISQUES.md` : il sert jusqu'au Module 5.
+Reprends chaque ligne du tableau CIS : as-tu une preuve qu'elle n'est pas respectée ? Les capabilities par défaut (5.3), le système de fichiers inscriptible (5.12), l'absence de limites (5.10 / 5.28) et de `HEALTHCHECK` (4.6) sont des risques à part entière.
 
 </details>
 
@@ -321,16 +333,36 @@ Garde `~/campus-app/securite/RISQUES.md` : il sert jusqu'au Module 5.
 
 ## Points clés
 
-- Un conteneur est un processus de l'hôte qui partage son noyau : sans `USER`, son root est l'UID 0 de l'hôte, retenu seulement par les namespaces, les capabilities et seccomp.
-- Tout ce qui est dans l'image sert l'attaquant : shell, gestionnaire de paquets, outils réseau et distribution complète élargissent la surface d'attaque et apportent des CVE.
-- Les ports publiés par Docker contournent `ufw` : un port publié sur `0.0.0.0` n'est protégé que par le pare-feu externe.
-- Les mots de passe en clair dans un compose se retrouvent dans `docker inspect`, donc chez quiconque peut parler au démon Docker.
-- Le CIS Docker Benchmark fournit un vocabulaire commun pour nommer et prioriser les risques ; un risque sans preuve est une opinion.
+- Un conteneur est un processus de l'hôte qui partage son noyau : sans `USER`, son root est le root de l'hôte.
+- Tout ce qui est dans l'image sert l'attaquant : shell, gestionnaire de paquets, outils réseau.
+- Un port publié sur `0.0.0.0` est joignable depuis tout le réseau.
+- Les mots de passe d'un compose se lisent avec `docker inspect`.
 
 ## Critères de validation
 
-- [ ] `docker compose -f docker-compose.local.yml ps` montre les 5 services démarrés et `curl -s http://localhost:8081/api/departments` répond.
+- [ ] `docker compose -f docker-compose.local.yml ps` montre les 5 services, et l'API répond sur `http://localhost:8081/api/departments`.
 - [ ] `docker run --rm --entrypoint id campus-backend:1.0.0 -u` → `0`.
-- [ ] `~/campus-app/securite/RISQUES.md` contient au moins 8 risques, chacun avec une preuve, un impact et une référence CIS.
-- [ ] La section « Les 3 risques à traiter en priorité » est remplie et justifiée.
-- [ ] La section « Risques qui relèvent de Kubernetes » contient au moins un risque.
+- [ ] `securite/RISQUES.md` contient au moins 8 risques, chacun avec une preuve, un impact et une référence CIS.
+- [ ] Les sections « 3 risques prioritaires » et « Risques qui relèvent de Kubernetes » sont remplies.
+
+## Et après ?
+
+L'[atelier 02](../Atelier-02-Durcir-Image-Execution/README.md) durcit l'image backend puis l'exécution de la pile. Son starter reprend ton `securite/RISQUES.md` : rien à nettoyer.
+
+<details>
+<summary><strong>Nettoyage complet (si tu t'arrêtes ici)</strong></summary>
+
+```bash
+# Aller dans ta copie de l'application
+cd ~/campus-app
+# Arrêter la pile d'origine et supprimer ses volumes
+docker compose -f docker-compose.local.yml down -v
+# Supprimer les images backend de l'atelier
+docker rmi campus-backend:1.0.0 campus-app-campus-backend:latest
+# Supprimer les images inutilisées
+docker image prune -f
+```
+
+Garde `securite/RISQUES.md` : il sert jusqu'au Module 5.
+
+</details>

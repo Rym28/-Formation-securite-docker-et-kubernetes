@@ -1,0 +1,24 @@
+# maxUnavailable: 1 reste valable quel que soit le nombre de réplicas
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: campus-backend
+  labels:
+    {{- include "campus.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: campus-backend
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: campus-frontend
+  labels:
+    {{- include "campus.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: campus-frontend

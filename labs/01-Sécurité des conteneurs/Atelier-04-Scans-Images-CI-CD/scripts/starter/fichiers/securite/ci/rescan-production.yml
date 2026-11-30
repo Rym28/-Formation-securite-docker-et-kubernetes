@@ -1,0 +1,58 @@
+name: Rescan quotidien des images en production
+
+on:
+  schedule:
+    - cron: "0 5 * * *"                # chaque jour à 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.76.2
+
+jobs:
+  rescan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read                   # tirer les images privées de GHCR
+      issues: write                    # ouvrir un ticket en cas de nouvelle vulnérabilité
+    steps:
+      - name: Récupérer la liste des images en production
+        uses: actions/checkout@v4.2.2
+
+      - name: Se connecter à GHCR en lecture
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Rescanner chaque image déployée avec la base de vulnérabilités du jour
+        run: |
+          : > rapport.md
+          grep -vE '^[[:space:]]*(#|$)' deploy/images-production.txt | while read -r ref; do
+            docker pull -q "$ref" >/dev/null
+            docker save "$ref" -o image.tar
+            if docker run --rm -v "$PWD:/src:ro" -w /src -v "$HOME/.cache/trivy:/root/.cache/trivy" "$TRIVY_IMAGE" \
+                 image --input image.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+                 --exit-code 1 --format table > scan.txt; then
+              echo "- ✅ \`$ref\` : aucune vulnérabilité HIGH/CRITICAL corrigeable" >> rapport.md
+            else
+              echo "- ❌ \`$ref\` : $(grep '^Total' scan.txt | paste -sd ';' - | sed 's/;/ ; /g')" >> rapport.md
+              echo 1 > echec
+            fi
+          done
+          cat rapport.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f echec ]; then echo "VULNERABLE=1" >> "$GITHUB_ENV"; fi
+
+      - name: Ouvrir un ticket pour l'équipe
+        if: env.VULNERABLE == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Rescan du $(date +%F) : image en production vulnérable" \
+            --body "$(printf 'Le rescan quotidien a trouvé des vulnérabilités HIGH/CRITICAL corrigeables :\n\n%s\n\nDétail : %s/%s/actions/runs/%s' "$(cat rapport.md)" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+          exit 1
+
+      - name: Se déconnecter du registre
+        if: always()
+        run: docker logout ghcr.io

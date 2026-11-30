@@ -1,0 +1,24 @@
+# Revue hebdomadaire des images exécutées (atelier 14, exercice 2) : mêmes digests, base de CVE à jour.
+name: audit-images-hebdo
+on:
+  schedule:
+    - cron: "0 5 * * 1"          # chaque lundi, 05:00 UTC
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  trivy:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # À COMPLÉTER : remplace chaque <digest> par celui de campus-chart/values-digests.yaml
+        image:
+          - regaieg/campus:backend-1.0.0@<digest>
+          - regaieg/campus:frontend-1.0.0@<digest>
+          - postgres:16-alpine@<digest>
+    steps:
+      - name: Installer Trivy (version épinglée)
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/v0.76.2/contrib/install.sh | sudo sh -s -- -b /usr/local/bin v0.76.2
+      - name: Scanner l'image (échec si CRITICAL/HIGH corrigeable)
+        run: trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "${{ matrix.image }}"

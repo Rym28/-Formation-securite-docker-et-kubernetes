@@ -1,0 +1,13 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sCampusImageTag
+metadata:
+  name: campus-image-tag
+spec:
+  enforcementAction: deny
+  match:
+    namespaces: ["campus"]
+    kinds:
+      - apiGroups: [""]
+        kinds: ["Pod"]
+      - apiGroups: ["apps"]
+        kinds: ["Deployment", "StatefulSet", "DaemonSet"]

@@ -1,0 +1,48 @@
+# Surcouche de durcissement du chart campus (ateliers 06 à 08) — aucun secret dans ce fichier
+# À COMPLÉTER : les UID et GID ____ du frontend et de PostgreSQL (exercice 2, étape 1)
+ingress:
+  enabled: true            # Ingress Controller Traefik de l'atelier 00 (classe traefik, hôte campus.local)
+  backendDirect: true      # À CHANGER à l'exercice 3, étape 5
+
+backend:
+  serviceAccountName: campus-backend
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+frontend:
+  serviceAccountName: campus-frontend
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: ____
+    runAsGroup: ____
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+database:
+  serviceAccountName: campus-postgres
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: ____
+    runAsGroup: ____
+    fsGroup: ____
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]

@@ -1,0 +1,7 @@
+# À coller dans templates/frontend.yaml, juste après le bloc securityContext du conteneur
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20

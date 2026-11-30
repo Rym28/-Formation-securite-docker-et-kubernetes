@@ -23,12 +23,14 @@ Ce dossier regroupe les ateliers du **module 3** du programme : namespaces, RBAC
 
 Tu peux faire les ateliers dans l'ordre (ils racontent une progression sur campus-app), ou en commencer un sans avoir fait le précédent. Chaque atelier commence par une **Étape 0** qui s'appuie sur son dossier `scripts/starter/` :
 
-- `01-installer-prerequis.sh` : vérifie les outils (`kubectl`, `helm`…), l'accès au cluster et l'Ingress Controller, installe ce qui manque à cet atelier ;
-- `02-preparer-environnement.sh` : recrée **à partir de zéro** le point de départ exact de l'atelier (copie `~/campus-app`, release Helm `campus`, namespaces, identités, NetworkPolicies…) ; il **sauvegarde** ton travail existant dans `~/campus-app.sauvegarde-<date>` avant de le remplacer ;
-- `env.sh` : à sourcer dans chaque terminal, il définit les variables et les fonctions d'accès (`campus_pf`, `campus_ingress`…) ;
-- `fichiers/` (ateliers 07 et 08) : les fichiers d'état utilisés par le script.
+Tu travailles **depuis ton poste** (Windows PowerShell, ou Bash sous Linux / macOS), le cluster de l'[atelier 00](../00-Installation-Cluster/README.md) étant piloté à distance par `kubectl` et `helm` (variable `KUBECONFIG`). Chaque script existe en deux versions, `.ps1` et `.sh` :
 
-Prérequis communs : le cluster de l'[atelier 00](../00-Installation-Cluster/README.md) (kubeadm 1 control plane + 2 workers, Calico, Ingress Controller Traefik dans le namespace `traefik`), piloté depuis la machine de lab `bootstrap`.
+- `01-installer-prerequis` : vérifie les outils du poste et l'accès au cluster, installe ceux de l'atelier (versions épinglées, empreintes SHA-256 vérifiées) ;
+- `02-preparer-environnement` : recrée le point de départ de l'atelier (copie fraîche de `~/campus-app`, releases Helm, namespaces…), en **sauvegardant d'abord** ton travail dans `~/campus-app.sauvegarde-<date>` ;
+- `env` : à charger dans chaque terminal (`. .\scripts\starter\env.ps1` ou `source scripts/starter/env.sh`) : variables (`$NODE_IP`…) et fonctions d'accès (`campus_pf`, `campus_ingress`…) ;
+- `fichiers/` : les fichiers fournis, à **inspecter dans VS Code** avant de les utiliser.
+
+Les commandes « sur le nœud `k8s-control` » passent par un shell de débogage (`kubectl debug node/k8s-control …`), sans SSH.
 
 ## Livrables du module
 

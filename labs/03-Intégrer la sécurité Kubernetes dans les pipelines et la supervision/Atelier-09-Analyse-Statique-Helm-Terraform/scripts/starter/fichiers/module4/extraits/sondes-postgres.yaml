@@ -1,0 +1,11 @@
+# À coller dans templates/postgres.yaml, juste après le bloc securityContext du conteneur
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", {{ .Values.database.credentials.username | quote }}, "-d", {{ .Values.database.credentials.database | quote }}]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", {{ .Values.database.credentials.username | quote }}, "-d", {{ .Values.database.credentials.database | quote }}]
+            initialDelaySeconds: 20
+            periodSeconds: 20

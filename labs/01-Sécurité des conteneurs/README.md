@@ -4,7 +4,7 @@
 > **1 — Comprendre les risques et principes de sécurité des conteneurs**
 > **2 — Sécuriser les images, registres et exécutions Docker**
 
-Ce bloc se déroule **entièrement en Docker**, sur l'EC2 `bootstrap` : aucun cluster Kubernetes n'est nécessaire. Tu y suis le Campus Summer Portal (`campus-app/`) de l'analyse de ses risques jusqu'à un pipeline qui refuse de publier une image non conforme.
+Ce bloc se déroule **entièrement en Docker, sur ton poste** (Docker Desktop sous Windows et macOS, Docker Engine sous Linux) : aucun cluster Kubernetes n'est nécessaire. Tu y suis le Campus Summer Portal (`campus-app/`) de l'analyse de ses risques jusqu'à un pipeline qui refuse de publier une image non conforme.
 
 ## Objectifs officiels visés
 
@@ -26,12 +26,12 @@ Ce bloc se déroule **entièrement en Docker**, sur l'EC2 `bootstrap` : aucun cl
 
 ## Chaque atelier est indépendant
 
-Les ateliers racontent une histoire continue, mais aucun ne suppose que le précédent a été fait. L'**Étape 0** de chaque atelier lance les deux scripts de son dossier `scripts/starter/` :
+Les ateliers racontent une histoire continue, mais aucun ne suppose que le précédent a été fait. L'**Étape 0** de chaque atelier lance les deux scripts de son dossier `scripts/starter/`, en version **PowerShell** (`.ps1`, Windows) ou **Bash** (`.sh`, Linux et macOS) :
 
-- `01-installer-prerequis.sh` vérifie les outils de base de `bootstrap` et installe ceux dont l'atelier a besoin (versions épinglées, empreintes SHA-256 vérifiées, relançable) ;
-- `02-preparer-environnement.sh` recrée le point de départ exact de l'atelier (copie fraîche de campus-app, fichiers de l'atelier précédent rangés dans `scripts/starter/fichiers/`, images construites, pile démarrée…). Il **sauvegarde** d'abord ton `~/campus-app` dans `~/campus-app.sauvegarde-<date>` et reprend ton `securite/RISQUES.md`.
+- `01-installer-prerequis` vérifie les outils de ton poste et installe ceux dont l'atelier a besoin dans `~/.formation-securite/bin` (versions épinglées, empreintes SHA-256 vérifiées, relançable) ;
+- `02-preparer-environnement` recrée le point de départ exact de l'atelier dans `~/campus-app` : copie fraîche de l'application, fichiers fournis (dont les fichiers **à compléter**), images construites, pile démarrée… Il **sauvegarde** d'abord ton `~/campus-app` dans `~/campus-app.sauvegarde-<date>` et reprend ton `securite/RISQUES.md`.
 
-Tu peux donc rattraper un retard ou recommencer un atelier à tout moment. Prérequis communs : l'EC2 `bootstrap` de l'[atelier 00](../00-Installation-Cluster/README.md) (Docker, `git`, `jq`, `curl`), le dépôt de formation cloné dans `~/formation`, et un compte GitHub personnel pour les ateliers 03 et 04.
+Tu peux donc rattraper un retard ou recommencer un atelier à tout moment. Prérequis communs : les outils du poste listés à l'[atelier 00](../00-Installation-Cluster/README.md) (Docker, Git, VS Code, `jq`), ton clone du dépôt de formation, et un compte GitHub personnel pour les ateliers 03 à 05.
 
 ## Livrables du bloc
 

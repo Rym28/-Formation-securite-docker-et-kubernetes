@@ -1,0 +1,68 @@
+# kube-bench programmé chaque lundi (atelier 14, exercice 1) : namespace dédié « audit »,
+# exception PSA documentée, montages hostPath en LECTURE SEULE, image épinglée.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: audit
+  labels:
+    # Exception documentée : kube-bench doit lire la configuration du nœud (hostPID, hostPath en lecture seule)
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: baseline
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kube-bench
+  namespace: audit
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kube-bench-hebdo
+  namespace: audit
+spec:
+  schedule: "0 6 * * 1"            # chaque lundi à 06:00
+  timeZone: "Europe/Paris"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 4    # garde un mois de rapports
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          serviceAccountName: kube-bench
+          automountServiceAccountToken: false
+          hostPID: true
+          restartPolicy: Never
+          nodeSelector:
+            node-role.kubernetes.io/control-plane: ""
+          tolerations:
+            - key: node-role.kubernetes.io/control-plane
+              operator: Exists
+              effect: NoSchedule
+          containers:
+            - name: kube-bench
+              image: docker.io/aquasec/kube-bench:v0.8.0
+              command: ["kube-bench", "run", "--benchmark", "cis-1.9",
+                        "--targets", "master,controlplane,etcd,node,policies"]
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { cpu: 500m, memory: 256Mi }
+              volumeMounts:
+                - { name: var-lib-etcd, mountPath: /var/lib/etcd, readOnly: true }
+                - { name: var-lib-kubelet, mountPath: /var/lib/kubelet, readOnly: true }
+                - { name: etc-systemd, mountPath: /etc/systemd, readOnly: true }
+                - { name: lib-systemd, mountPath: /lib/systemd, readOnly: true }
+                - { name: etc-kubernetes, mountPath: /etc/kubernetes, readOnly: true }
+                - { name: usr-bin, mountPath: /usr/local/mount-from-host/bin, readOnly: true }
+                - { name: etc-cni, mountPath: /etc/cni/net.d, readOnly: true }
+          volumes:
+            - { name: var-lib-etcd, hostPath: { path: /var/lib/etcd } }
+            - { name: var-lib-kubelet, hostPath: { path: /var/lib/kubelet } }
+            - { name: etc-systemd, hostPath: { path: /etc/systemd } }
+            - { name: lib-systemd, hostPath: { path: /lib/systemd } }
+            - { name: etc-kubernetes, hostPath: { path: /etc/kubernetes } }
+            - { name: usr-bin, hostPath: { path: /usr/bin } }
+            - { name: etc-cni, hostPath: { path: /etc/cni/net.d } }

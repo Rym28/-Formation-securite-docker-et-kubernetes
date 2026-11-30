@@ -8,7 +8,7 @@
 #   PLAN    : défaut ~/campus-app/securite/PLAN-DURCISSEMENT.md
 #   RISQUES : défaut ~/campus-app/securite/RISQUES.md
 #   NS      : (variable) namespace du contexte existant, défaut campus-legacy
-#   AVANT   : (variable) indicateurs de départ, défaut /tmp/module5/legacy-avant.txt
+#   AVANT   : (variable) indicateurs de départ, défaut $HOME/campus-app/securite/module5/legacy-avant.txt
 #
 # E1 à E7 contrôlent le livrable PLAN-DURCISSEMENT.md, E8 à E14 les quick wins
 # appliqués au contexte existant. Chaque exigence affiche OK ou KO.
@@ -25,7 +25,7 @@ esac
 PLAN="${1:-$HOME/campus-app/securite/PLAN-DURCISSEMENT.md}"
 RISQUES="${2:-$HOME/campus-app/securite/RISQUES.md}"
 NS="${NS:-campus-legacy}"
-AVANT="${AVANT:-/tmp/module5/legacy-avant.txt}"
+AVANT="${AVANT:-$HOME/campus-app/securite/module5/legacy-avant.txt}"
 K="kubectl --request-timeout=15s"
 AUJOURDHUI="$(date +%F)"
 ok=0; ko=0; DETAIL=""; CLUSTER_ERR=""
@@ -358,7 +358,7 @@ e14_service() {
 # ---------- Exécution ----------
 if [ "$MODE" = indicateurs ]; then
   lire_cluster || { echo "# $CLUSTER_ERR" >&2; exit 2; }
-  echo "# Indicateurs du contexte existant — namespace $NS — $(date '+%F %H:%M')"
+  echo "# Indicateurs du contexte existant : namespace $NS, $(date '+%F %H:%M')"
   for i in $INDICATEURS; do echo "$i=$(valeur "$i")"; done
   exit 0
 fi
@@ -392,10 +392,10 @@ if [ "$MODE" = complet ]; then
       av=$(grep -E "^$i=" "$AVANT" 2>/dev/null | head -1 | cut -d= -f2-)
       printf '  %-58s %-10s %s\n' "$(libelle "$i")" "${av:-?}" "$(valeur "$i")"
     done
-    [ -f "$AVANT" ] || echo "  (indicateurs de départ absents : $AVANT est créé par 02-preparer-environnement.sh)"
+    [ -f "$AVANT" ] || echo "  (indicateurs de départ absents : $AVANT est créé par 02-preparer-environnement)"
   fi
 fi
 
 echo ""
 echo "Résultat : ${ok} OK, ${ko} KO"
-if [ "$ko" -eq 0 ]; then echo "Tous les voyants sont au vert : plan complet et phase 1 appliquée."; else exit 1; fi
+if [ "$ko" -eq 0 ]; then if [ "$MODE" = plan ]; then echo "Tous les voyants sont au vert : plan complet."; else echo "Tous les voyants sont au vert : plan complet et phase 1 appliquée."; fi; else exit 1; fi

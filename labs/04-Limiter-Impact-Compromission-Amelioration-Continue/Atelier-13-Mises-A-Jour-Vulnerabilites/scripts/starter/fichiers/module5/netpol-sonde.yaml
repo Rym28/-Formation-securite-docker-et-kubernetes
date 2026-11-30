@@ -1,0 +1,24 @@
+# Ouverture TEMPORAIRE pendant la maintenance d'un nœud (atelier 13, exercice 3) :
+# la sonde de disponibilité (namespace autre-equipe, label run=sonde) peut joindre le frontend.
+# À supprimer dès la fin de la maintenance : une exception oubliée devient une faille permanente.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: temp-sonde-maintenance
+  namespace: campus
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: campus-frontend
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: autre-equipe
+          podSelector:
+            matchLabels:
+              run: sonde
+      ports:
+        - protocol: TCP
+          port: 8080

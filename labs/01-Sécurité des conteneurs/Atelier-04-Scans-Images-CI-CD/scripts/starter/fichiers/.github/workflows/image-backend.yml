@@ -1,0 +1,72 @@
+# À COMPLÉTER : les 5 champs ________ (droit du jeton, codes de sortie, sévérité, condition)
+name: Image backend — build, scan, push
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", ".trivyignore", ".github/workflows/image-backend.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read                       # droits par défaut minimaux pour tous les jobs
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.76.2    # à épingler par digest (voir la politique de l'atelier 05)
+  HADOLINT_IMAGE: hadolint/hadolint:v2.15.1
+
+jobs:
+  build-scan-push:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: ________               # quel droit faut-il pour publier sur GHCR ?
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4.2.2
+
+      - name: Linter le Dockerfile (Hadolint, bloquant sur les erreurs)
+        run: docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold error - < backend/Dockerfile
+
+      - name: Calculer le nom de l'image (minuscules)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/campus-backend" >> "$GITHUB_ENV"
+
+      - name: Construire l'image
+        run: docker build -t "$IMAGE:${GITHUB_SHA}" backend
+
+      - name: Analyser le Dockerfile (bloquant sur HIGH/CRITICAL)
+        run: >
+          docker run --rm -v "$PWD:/src:ro" "$TRIVY_IMAGE"
+          config --severity HIGH,CRITICAL --exit-code 1 /src/backend
+
+      - name: Exporter l'image pour l'analyse
+        run: docker save "$IMAGE:${GITHUB_SHA}" -o image.tar
+
+      - name: Rapport complet (non bloquant)
+        run: >
+          docker run --rm -v "$PWD:/src" -w /src -v "$HOME/.cache/trivy:/root/.cache/trivy" "$TRIVY_IMAGE"
+          image --input image.tar --scanners vuln,secret --format table --output trivy-report.txt --exit-code ________
+
+      - name: Porte de sécurité (bloquante)
+        run: >
+          docker run --rm -v "$PWD:/src:ro" -w /src -v "$HOME/.cache/trivy:/root/.cache/trivy" "$TRIVY_IMAGE"
+          image --input image.tar --scanners vuln,secret --severity ________ --ignore-unfixed --exit-code ________
+
+      - name: Archiver le rapport
+        if: ________                    # le rapport doit être disponible même si la porte a bloqué
+        uses: actions/upload-artifact@v4.4.3
+        with:
+          name: trivy-report
+          path: trivy-report.txt
+          retention-days: 30
+
+      - name: Publier sur GHCR et relever le digest
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:${GITHUB_SHA}"
+          DIGEST=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:${GITHUB_SHA}" | grep ghcr.io)
+          echo "### Image publiée" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Se déconnecter du registre
+        if: always()
+        run: docker logout ghcr.io

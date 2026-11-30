@@ -1,0 +1,12 @@
+# Pod de l'attaquant installé dans le namespace : boîte à outils réseau (nmap…)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: campus-scan
+  namespace: campus
+spec:
+  restartPolicy: Never
+  containers:
+    - name: campus-scan
+      image: nicolaka/netshoot:v0.16
+      command: ["sleep", "3600"]

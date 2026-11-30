@@ -1,0 +1,67 @@
+# Développeurs : lecture seule, sans Secrets ni exec
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: campus-dev-lecture
+  namespace: campus
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "endpoints", "configmaps", "events", "serviceaccounts"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: campus-dev-lecture
+  namespace: campus
+subjects:
+  - kind: Group
+    name: campus-devs
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: campus-dev-lecture
+  apiGroup: rbac.authorization.k8s.io
+---
+# Ops : redémarrer, mettre à l'échelle, supprimer un pod ; toujours sans Secrets ni exec
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: campus-ops
+  namespace: campus
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "endpoints", "configmaps", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: campus-ops
+  namespace: campus
+subjects:
+  - kind: Group
+    name: campus-ops
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: campus-ops
+  apiGroup: rbac.authorization.k8s.io

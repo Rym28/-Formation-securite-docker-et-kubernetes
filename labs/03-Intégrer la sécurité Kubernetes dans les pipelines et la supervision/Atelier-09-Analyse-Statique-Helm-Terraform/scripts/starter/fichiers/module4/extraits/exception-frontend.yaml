@@ -1,0 +1,3 @@
+# À coller dans templates/frontend.yaml, sous la ligne « tier: frontend » des metadata du Deployment
+  annotations:
+    checkov.io/skip1: CKV_K8S_40=UID 101 impose par l'image nginx-unprivileged (non-root)

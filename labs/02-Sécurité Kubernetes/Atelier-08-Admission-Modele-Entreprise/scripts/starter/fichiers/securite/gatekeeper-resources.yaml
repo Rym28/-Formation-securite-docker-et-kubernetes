@@ -1,0 +1,30 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8scampusresources
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sCampusResources
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        package k8scampusresources
+
+        conteneurs[c] { c := input.review.object.spec.containers[_] }
+        conteneurs[c] { c := input.review.object.spec.template.spec.containers[_] }
+
+        violation[{"msg": msg}] {
+          c := conteneurs[_]
+          r := ["cpu", "memory"][_]
+          not c.resources.requests[r]
+          msg := sprintf("conteneur '%v' : resources.requests.%v manquant", [c.name, r])
+        }
+
+        violation[{"msg": msg}] {
+          c := conteneurs[_]
+          r := ["cpu", "memory"][_]
+          not c.resources.limits[r]
+          msg := sprintf("conteneur '%v' : resources.limits.%v manquant", [c.name, r])
+        }

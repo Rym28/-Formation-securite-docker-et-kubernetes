@@ -26,9 +26,14 @@ Contenus du programme traités : analyse des configurations (manifests, charts H
 
 L'histoire se suit d'un atelier à l'autre, mais tu peux commencer par n'importe lequel : seul le cluster de l'[atelier 00](../00-Installation-Cluster/README.md) (kubeadm, Calico, Traefik) est un prérequis. L'**Étape 0** de chaque atelier lance les scripts de son dossier `scripts/starter/` :
 
-- `01-installer-prerequis.sh` installe uniquement les outils de cet atelier (versions épinglées, empreintes SHA-256 vérifiées) et vérifie les outils de base ;
-- `02-preparer-environnement.sh` recrée son point de départ à partir de zéro (copie de campus-app, chart, releases Helm, piles de supervision, audit de l'API server…), en **sauvegardant d'abord** ton `~/campus-app` dans `~/campus-app.sauvegarde-<date>` ;
-- `env.sh` (ateliers 10 et 11) se source dans chaque terminal : adresse de `k8s-control`, clé SSH des nœuds, fonctions de requête Loki et Prometheus.
+Tu travailles **depuis ton poste** (Windows PowerShell, ou Bash sous Linux / macOS), le cluster de l'[atelier 00](../00-Installation-Cluster/README.md) étant piloté à distance par `kubectl` et `helm` (variable `KUBECONFIG`). Chaque script existe en deux versions, `.ps1` et `.sh` :
+
+- `01-installer-prerequis` : vérifie les outils du poste et l'accès au cluster, installe ceux de l'atelier (versions épinglées, empreintes SHA-256 vérifiées) ;
+- `02-preparer-environnement` : recrée le point de départ de l'atelier (copie fraîche de `~/campus-app`, releases Helm, namespaces…), en **sauvegardant d'abord** ton travail dans `~/campus-app.sauvegarde-<date>` ;
+- `env` : à charger dans chaque terminal (`. .\scripts\starter\env.ps1` ou `source scripts/starter/env.sh`) : variables (`$NODE_IP`…) et fonctions d'accès (`campus_pf`, `campus_ingress`…) ;
+- `fichiers/` : les fichiers fournis, à **inspecter dans VS Code** avant de les utiliser.
+
+Les commandes « sur le nœud `k8s-control` » passent par un shell de débogage (`kubectl debug node/k8s-control …`), sans SSH.
 
 Les scripts du module retirent les contraintes Gatekeeper de l'atelier 08 et redéploient la version **d'origine** de campus-app : la prévention du Module 3 empêcherait sinon d'observer les attaques que la supervision doit détecter.
 
