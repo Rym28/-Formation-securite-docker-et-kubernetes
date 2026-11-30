@@ -35,10 +35,10 @@ done < <(grep -rnE 'exp:[0-9]{4}-[0-9]{2}-[0-9]{2}' "$RACINE/labs" "$RACINE/corr
            --include='*.md' --include='.trivyignore' --include='*.sh' 2>/dev/null \
          | grep -v '_archive' | grep -v 'AAAA' | grep -vE 'CVE-0000-00000')
 
-PLAN="$RACINE/corrections/Atelier-14-Audit-Plan-Durcissement/PLAN-DURCISSEMENT.md"
+PLAN="$RACINE/corrections/Atelier-Fil-Rouge-Module-5-Plan-Durcissement/PLAN-DURCISSEMENT.md"
 if [ -f "$PLAN" ]; then
   echo
-  echo "=== Dates de revue des exceptions du plan corrigé (atelier 14, exigence E6) ==="
+  echo "=== Dates de revue des exceptions du plan corrigé (atelier fil rouge du Module 5, exigence E6) ==="
   awk '/^## 4\. Exceptions/{p=1; next} /^## /{p=0} p && /^\| / && !/^\| :---/ && !/Date de revue/' "$PLAN" \
   | while IFS='|' read -r _ controle _ _ _ date _; do
       d=$(grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' <<<"$date" | head -1)
@@ -59,7 +59,7 @@ $a_renouveler échéance(s) à traiter avant la session. Pour chacune :
      existe désormais, l'appliquer (version surchargée dans le pom.xml, atelier 03) et
      supprimer l'exception ; sinon reconduire l'exception avec une nouvelle date
      (énoncé de l'atelier 03 ET fichiers .trivyignore des starters 04 et 05).
-  2. Plan corrigé de l'atelier 14 : décaler les dates de revue de la section 4, puis
+  2. Plan corrigé de l'atelier fil rouge du Module 5 : décaler les dates de revue de la section 4, puis
      relancer verifier-plan.sh sur le cluster (14 OK attendus).
 EOF
   exit 1
