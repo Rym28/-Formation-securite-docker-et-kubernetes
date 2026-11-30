@@ -1,0 +1,2 @@
+# Correctif du ServiceAccount default de campus : plus de jeton monté automatiquement
+automountServiceAccountToken: false

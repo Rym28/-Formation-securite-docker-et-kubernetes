@@ -1,6 +1,6 @@
 # Atelier 00 : Installation du Cluster — De Minikube au cluster multi-nœuds Kubeadm
 
-### Objectifs Pédagogiques :
+### Objectifs pédagogiques
 * **Installer** un cluster local mono-nœud avec **Minikube**.
 * **Lancer** depuis **AWS CloudShell** le poste de travail EC2 **`bootstrap`**, outillé automatiquement (Docker, Minikube, `kubectl`, Terraform, AWS CLI, Helm).
 * **Obtenir** par script un cluster **Kubeadm** multi-nœuds (1 control plane, 2 workers, CNI **Calico**) provisionné par **Terraform**.

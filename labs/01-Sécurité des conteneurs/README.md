@@ -14,13 +14,13 @@ Ce bloc se déroule **entièrement en Docker, sur ton poste** (Docker Desktop so
 
 ## Les ateliers
 
-| Atelier | Titre | Contenu | Durée |
-| :---: | :--- | :--- | :---: |
-| **[01](./Atelier-01-Risques-Conteneurs/README.md)** 🎯 | Analyser les risques d'une architecture conteneurisée | Conteneur vs VM, root, outils exposés, ports, secrets, CIS Docker Benchmark → `RISQUES.md` (fil rouge Module 1) | ≈ 45 min |
-| **[02](./Atelier-02-Durcir-Image-Execution/README.md)** | Durcir l'image et l'exécution des conteneurs | Images épinglées par digest, build multi-étapes, non-root, `.dockerignore`, capabilities, volumes et socket Docker, compose durci au réseau cloisonné | ≈ 75 min |
-| **[03](./Atelier-03-Secrets-Vulnerabilites-Registre/README.md)** | Secrets, vulnérabilités et registre privé | Fuite par `ENV`/`ARG`/couches, secrets à l'exécution, Trivy, seuil bloquant et exceptions datées, GHCR avec jeton minimal, tag contre digest | ≈ 75 min |
-| **[04](./Atelier-04-Scans-Images-CI-CD/README.md)** | Intégrer les scans d'images dans la chaîne CI/CD pour limiter les vulnérabilités en production | Pipeline build → Hadolint → scan Trivy bloquant → push par digest, preuve du blocage, scan des pull requests en lecture seule, rescan quotidien des images en production avec ticket automatique, Dependabot | ≈ 65 min |
-| **[05](./Atelier-05-Fil-Rouge-Dockerfile-Politique/README.md)** 🎯 | Atelier fil rouge : durcir un Dockerfile existant et définir une politique de scan d'images adaptée | Durcissement en autonomie du Dockerfile de `campus-notifier` (cahier des charges, Hadolint, Trivy, auto-évaluation en 13 points), politique de scan par classe d'images → `POLITIQUE-ANALYSE-IMAGES.md`, seuils par classe appliqués à la chaîne CI/CD | ≈ 55 min |
+| Atelier | Titre | Contenu |
+| :---: | :--- | :--- |
+| **[01](./Atelier-01-Risques-Conteneurs/README.md)** 🎯 | Analyser les risques d'une architecture conteneurisée | Conteneur vs VM, root, outils exposés, ports, secrets, CIS Docker Benchmark → `RISQUES.md` (fil rouge Module 1) |
+| **[02](./Atelier-02-Durcir-Image-Execution/README.md)** | Durcir l'image et l'exécution des conteneurs | Images épinglées par digest, build multi-étapes, non-root, `.dockerignore`, capabilities, volumes et socket Docker, compose durci au réseau cloisonné |
+| **[03](./Atelier-03-Secrets-Vulnerabilites-Registre/README.md)** | Secrets, vulnérabilités et registre privé | Fuite par `ENV`/`ARG`/couches, secrets à l'exécution, Trivy, seuil bloquant et exceptions datées, GHCR avec jeton minimal, tag contre digest |
+| **[04](./Atelier-04-Scans-Images-CI-CD/README.md)** | Intégrer les scans d'images dans la chaîne CI/CD pour limiter les vulnérabilités en production | Pipeline build → Hadolint → scan Trivy bloquant → push par digest, preuve du blocage, scan des pull requests en lecture seule, rescan quotidien des images en production avec ticket automatique, Dependabot |
+| **[05](./Atelier-05-Fil-Rouge-Dockerfile-Politique/README.md)** 🎯 | Atelier fil rouge : durcir un Dockerfile existant et définir une politique de scan d'images adaptée | Durcissement en autonomie du Dockerfile de `campus-notifier` (cahier des charges, Hadolint, Trivy, auto-évaluation en 13 points), politique de scan par classe d'images → `POLITIQUE-ANALYSE-IMAGES.md`, seuils par classe appliqués à la chaîne CI/CD |
 
 🎯 : atelier fil rouge, qui produit un livrable évalué.
 

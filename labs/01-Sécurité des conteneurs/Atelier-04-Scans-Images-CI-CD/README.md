@@ -1,8 +1,6 @@
 # Atelier 04 — Intégrer les scans d'images dans la chaîne CI/CD pour limiter les vulnérabilités en production
 
-> **Module 2** · **Objectifs 2 et 3** · **Jour 1** · **≈ 65 min**
-
-**À la fin, tu sauras :**
+**Objectifs pédagogiques**
 
 - écrire un pipeline GitHub Actions build → analyse → scan bloquant → publication par digest, sans jeton personnel ;
 - prouver par un rejet constaté que le pipeline bloque une régression ;
@@ -17,7 +15,9 @@
 
 ---
 
-## Étape 0 — Préparer l'environnement (≈ 5 min)
+## Étape 0 — Préparer l'environnement
+
+▶️ **À faire :** prépare ton poste et ta copie de l'application, en quatre temps :
 
 1. Démarre **Docker Desktop**.
 2. Dans un terminal, place-toi à la racine de ton clone du dépôt de formation (`formation`).
@@ -87,11 +87,11 @@ gh repo delete campus-app-securite
 
 ---
 
-## Exercice 1 — Bloquer à la publication (≈ 20 min)
+## Exercice 1 — Bloquer à la publication
 
 ### Étape 1 — Créer le dépôt privé et y pousser campus-app
 
-Connecte `gh` à ton compte GitHub. Choisis **GitHub.com**, **HTTPS**, puis **Login with a web browser** :
+▶️ **À faire :** connecte `gh` à ton compte GitHub. Choisis **GitHub.com**, **HTTPS**, puis **Login with a web browser** :
 
 ```bash
 # Se connecter à GitHub (le jeton reste dans le coffre de gh, jamais dans un fichier du dépôt)
@@ -100,9 +100,9 @@ gh auth login
 gh auth status
 ```
 
-Dans `backend/Dockerfile`, remplace `<TON_COMPTE>` par ton compte GitHub (ligne `LABEL`). Enregistre.
+▶️ **À faire :** remplace `<TON_COMPTE>` par ton compte GitHub dans `backend/Dockerfile` (ligne `LABEL`), puis enregistre.
 
-Vérifie qu'aucun secret ne sera commité, puis crée le premier commit :
+▶️ **À faire :** vérifie qu'aucun secret ne sera commité, puis crée le premier commit :
 
 ```bash
 # Créer le dépôt Git local sur la branche main
@@ -115,18 +115,18 @@ git add .
 git commit -m "campus-app : image backend durcie, compose sécurisé"
 ```
 
-Crée le dépôt **privé** sur GitHub et pousse-y le code :
+▶️ **À faire :** crée le dépôt **privé** sur GitHub et pousse-y le code :
 
 ```bash
 # Créer le dépôt privé campus-app-securite à partir du dossier courant, et pousser main
 gh repo create campus-app-securite --private --source . --push
 ```
 
-Si le package `campus-backend` existe déjà (atelier 03), autorise ce dépôt à y publier : **Packages → campus-backend → Package settings → Manage Actions access → Add repository → `campus-app-securite`, rôle Write**.
+▶️ **À faire :** autorise ce dépôt à publier dans le package `campus-backend`, s'il existe déjà (atelier 03) : **Packages → campus-backend → Package settings → Manage Actions access → Add repository → `campus-app-securite`, rôle Write**.
 
-> **❓ À toi de répondre**
-> 1. Quels scopes affiche `gh auth status` ? Sont-ils plus larges que nécessaire pour pousser du code ? Que proposerais-tu en entreprise ?
-> 2. Que se passerait-il si `secrets/db_password` était commité, puis supprimé dans un commit suivant ? Fais le parallèle avec les couches d'image.
+> **🕵️ Enquête** — quels scopes affiche `gh auth status` ? Sont-ils plus larges que nécessaire pour pousser du code ? Que proposerais-tu en entreprise ?
+>
+> **⭐ 💥 Et si… `secrets/db_password` était commité, puis supprimé dans un commit suivant ?** Que se passerait-il ? Fais le parallèle avec les couches d'image.
 
 <details>
 <summary><strong>💡 Indice : la ligne <code>git commit</code> réclame ton identité</strong></summary>
@@ -137,15 +137,15 @@ Indique ton nom et ton e-mail pour ce dépôt : `git config user.name "Ton Nom"`
 
 ### Étape 2 — Inspecter puis compléter le pipeline de publication
 
-Ouvre `.github/workflows/image-backend.yml` dans VS Code et lis-le sans rien modifier.
+▶️ **À faire :** ouvre `.github/workflows/image-backend.yml` dans VS Code et lis-le sans rien modifier.
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête** — lis le pipeline comme un auditeur :
 > 1. Quels événements déclenchent ce pipeline (`on:`) ?
 > 2. Le pipeline ne lit aucun secret que tu aurais configuré. Avec quel jeton publie-t-il sur GHCR (étape « Publier ») ? Où ses droits sont-ils déclarés ?
 > 3. Dans quel ordre s'enchaînent Hadolint, le build, l'analyse du Dockerfile, le scan de l'image et la publication ? Pourquoi cet ordre empêche-t-il de publier une image non conforme ?
 > 4. Pourquoi Trivy analyse-t-il une archive (`docker save`) plutôt que de monter le socket Docker ?
 
-Complète maintenant les 5 champs `________` :
+▶️ **À faire :** complète maintenant les 5 champs `________` :
 
 <details>
 <summary><strong>💡 Indices</strong></summary>
@@ -159,7 +159,7 @@ Complète maintenant les 5 champs `________` :
 
 > **💡 Pourquoi Hadolint ne bloque-t-il que sur les erreurs ?** Le `HEALTHCHECK` en forme shell (`wget … || exit 1`) déclenche un simple avertissement (`DL3025`). La politique de l'atelier 05 tranchera.
 
-Commite le pipeline et pousse-le :
+▶️ **À faire :** commite le pipeline et pousse-le :
 
 ```bash
 # Ajouter le pipeline et le fichier d'exceptions
@@ -170,7 +170,7 @@ git commit -m "ci : Hadolint, analyse Trivy bloquante, push GHCR par digest"
 git push
 ```
 
-Suis l'exécution dans l'onglet **Actions**, ou dans ton terminal :
+▶️ **À faire :** suis l'exécution dans l'onglet **Actions**, ou dans ton terminal :
 
 ```bash
 # Suivre en direct la dernière exécution
@@ -179,10 +179,9 @@ gh run watch
 
 **Résultat attendu :** le pipeline est vert, et le résumé du job affiche `ghcr.io/<ton-compte>/campus-backend@sha256:…`. **Note ce digest** : c'est l'image « en production » de l'exercice 4.
 
-Si la porte bloque, lis le rapport (artefact `trivy-report`) : corrige la dépendance si un correctif existe, sinon ajoute une exception datée dans `.trivyignore`. Ne baisse jamais le seuil.
+▶️ **À faire :** lis le rapport (artefact `trivy-report`) si la porte bloque : corrige la dépendance si un correctif existe, sinon ajoute une exception datée dans `.trivyignore`. Ne baisse jamais le seuil.
 
-> **❓ À toi de répondre**
-> `actions/checkout` est épinglé par numéro de version, Trivy et Hadolint par tag. Au regard de l'atelier 03 (exercice 3), est-ce suffisant ?
+> **⭐ 🎭 Dans la peau de l'attaquant** — `actions/checkout` est épinglé par numéro de version, Trivy et Hadolint par tag. Souviens-toi de ton tag réécrit (atelier 03, exercice 3) : est-ce suffisant ?
 
 <details>
 <summary><strong>💡 Indice : Trivy échoue au téléchargement de sa base</strong></summary>
@@ -193,9 +192,11 @@ En cas de `TOOMANYREQUESTS`, ajoute `--db-repository public.ecr.aws/aquasecurity
 
 ---
 
-## Exercice 2 — Prouver que la publication bloque une régression (≈ 10 min)
+## Exercice 2 — Prouver que la publication bloque une régression
 
 Un contrôle n'est prouvé que par un rejet constaté.
+
+▶️ **À faire :** introduis une régression volontaire, en deux temps :
 
 1. Joue le développeur qui « simplifie » : dans `backend/Dockerfile`, mets la ligne `USER 10001:10001` en commentaire (`# USER 10001:10001`). Enregistre.
 2. Commite et pousse :
@@ -211,11 +212,11 @@ gh run watch
 
 **Résultat attendu :** l'étape **Analyser le Dockerfile** échoue (`DS-0002`), les étapes suivantes sont ignorées, et **aucune nouvelle image** n'apparaît dans le package.
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête** — ouvre l'exécution rouge dans l'onglet **Actions** :
 > 1. Quelle étape a échoué, et pourquoi la publication n'a-t-elle pas eu lieu ?
 > 2. L'artefact `trivy-report` est-il disponible pour cette exécution ? Pourquoi ?
 
-Annule la régression et vérifie que le pipeline redevient vert :
+▶️ **À faire :** annule la régression et vérifie que le pipeline redevient vert :
 
 ```bash
 # Créer un commit qui annule le précédent
@@ -230,8 +231,7 @@ gh run watch
 > - Remets `<version>42.6.0</version>` sous la dépendance `postgresql` du `pom.xml` : c'est la **porte de sécurité** sur l'image qui bloque.
 > - Remplace un `COPY` du Dockerfile par `ADD` : c'est **Hadolint** qui bloque (`DL3020`).
 
-> **❓ À toi de répondre**
-> Dans les variantes, pourquoi est-ce une étape **différente** qui bloque ? Qu'est-ce que cela dit de l'intérêt d'avoir plusieurs analyses ?
+> **⭐ 💥 Et si… tu jouais les variantes ?** Pourquoi est-ce une étape **différente** qui bloque ? Qu'est-ce que cela dit de l'intérêt d'avoir plusieurs analyses ?
 
 <details>
 <summary><strong>💡 Indice : le pipeline ne s'est pas déclenché</strong></summary>
@@ -242,16 +242,18 @@ gh run watch
 
 ---
 
-## Exercice 3 — Scanner avant la fusion (≈ 10 min)
+## Exercice 3 — Scanner avant la fusion
 
-Ouvre `securite/ci/scan-pr.yml` dans VS Code et lis-le.
+▶️ **À faire :** ouvre `securite/ci/scan-pr.yml` dans VS Code et lis-le.
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête**
 > 1. Quel événement déclenche ce workflow ? Quels composants analyse-t-il (`matrix`) ?
 > 2. Il ne déclare que `contents: read`. Pourquoi est-ce indispensable pour une pull request, surtout si elle vient d'un *fork* ?
 > 3. À quoi sert `fail-fast: false` ?
 
-Active-le sur une nouvelle branche, puis ouvre la pull request :
+▶️ **À faire :** active-le sur une nouvelle branche, puis ouvre la pull request :
+
+> **🔮 Ton pari** — deux scans vont tourner, `backend` et `notifier` : combien seront verts ?
 
 ```bash
 # Créer une branche pour la modification
@@ -274,23 +276,23 @@ gh pr checks --watch
 
 > **💡 Rendre le scan obligatoire.** En entreprise, une règle de protection de branche sur `main` exige que `scan (…)` soit vert pour fusionner. Elle n'est pas disponible sur un dépôt privé d'un compte gratuit.
 
-> **❓ À toi de répondre**
-> Le scan de pull request bloque sur HIGH et CRITICAL, la porte de publication sur CRITICAL seulement. Est-ce incohérent, ou défendable ?
+> **⭐ ⚖️ Tu tranches** — le scan de pull request bloque sur HIGH et CRITICAL, la porte de publication sur CRITICAL seulement. Est-ce incohérent, ou défendable ?
+> A) Incohérent : les deux doivent avoir le même seuil · B) Défendable, à condition de savoir pourquoi · C) Sans importance : seule la porte de publication compte
 
 ---
 
-## Exercice 4 — Rescanner chaque jour ce qui tourne en production (≈ 10 min)
+## Exercice 4 — Rescanner chaque jour ce qui tourne en production
 
 Les CVE sont publiées **après** la mise en production. Il faut donc rescanner, chaque jour, les images réellement déployées.
 
-Ouvre `securite/ci/rescan-production.yml` dans VS Code et lis-le.
+▶️ **À faire :** ouvre `securite/ci/rescan-production.yml` dans VS Code et lis-le.
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête**
 > 1. Quand ce workflow s'exécute-t-il (`schedule`, `cron`) ?
 > 2. Quels droits demande-t-il, et pourquoi chacun ?
 > 3. Que fait-il quand une image est vulnérable ?
 
-Reviens sur `main`, puis relève le digest de l'ancienne image publique `regaieg/campus:backend-1.0.0`, encore déployée sur un vieux cluster :
+▶️ **À faire :** reviens sur `main`, puis relève le digest de l'ancienne image publique `regaieg/campus:backend-1.0.0`, encore déployée sur un vieux cluster :
 
 ```bash
 # Revenir sur la branche principale
@@ -301,9 +303,11 @@ docker pull -q regaieg/campus:backend-1.0.0
 docker image inspect regaieg/campus:backend-1.0.0 --format '{{index .RepoDigests 0}}'
 ```
 
-Ouvre `securite/ci/images-production.txt` et complète-le : ton compte, le digest noté à l'exercice 1, et le digest de l'ancienne image. Enregistre.
+▶️ **À faire :** ouvre `securite/ci/images-production.txt` et complète-le : ton compte, le digest noté à l'exercice 1, et le digest de l'ancienne image. Enregistre.
 
-Active le rescan et lance-le tout de suite, sans attendre demain matin :
+▶️ **À faire :** active le rescan et lance-le tout de suite, sans attendre demain matin :
+
+> **🔮 Ton pari** — ton image durcie et l'ancienne `regaieg/campus` : laquelle (ou lesquelles) le rescan marquera-t-il ❌ ?
 
 ```bash
 # Ranger la liste et le workflow à leurs emplacements actifs
@@ -331,7 +335,7 @@ gh run watch
 gh issue list
 ```
 
-> **❓ À toi de répondre**
+> **⭐ 💥 Et si… le prochain ticket visait ton image ?**
 > 1. Ton image était conforme à la publication. Pourquoi pourrait-elle être ❌ dans un mois ? Que doit faire l'équipe à réception du ticket ?
 > 2. Pourquoi la liste référence-t-elle les images par digest, et non par tag ?
 > 3. Qui maintient cette liste ? Comment éviter qu'elle diverge de ce qui tourne vraiment ?
@@ -345,14 +349,13 @@ gh issue list
 
 ---
 
-## Exercice 5 — Faire proposer les mises à jour par Dependabot (≈ 5 min)
+## Exercice 5 — Faire proposer les mises à jour par Dependabot
 
-Ouvre `securite/ci/dependabot.yml` dans VS Code et lis-le.
+▶️ **À faire :** ouvre `securite/ci/dependabot.yml` dans VS Code et lis-le.
 
-> **❓ À toi de répondre**
-> Quels écosystèmes Dependabot surveille-t-il, et dans quels dossiers ?
+> **⭐ 🕵️ Enquête** — quels écosystèmes Dependabot surveille-t-il, et dans quels dossiers ?
 
-Active-le :
+▶️ **À faire :** active-le :
 
 ```bash
 # Copier la configuration à son emplacement actif
@@ -365,7 +368,7 @@ git commit -m "ci : mises à jour automatiques par Dependabot"
 git push
 ```
 
-Active aussi les alertes : **Settings → Code security → Dependabot alerts → Enable**. Après quelques minutes, liste les pull requests ouvertes :
+▶️ **À faire :** active aussi les alertes (**Settings → Code security → Dependabot alerts → Enable**). Après quelques minutes, liste les pull requests ouvertes :
 
 ```bash
 # Lister les pull requests (celles de Dependabot apparaissent après quelques minutes)
@@ -374,7 +377,7 @@ gh pr list
 
 **Résultat attendu :** au moins une pull request Dependabot (par exemple Flask et Werkzeug du notifier), sur laquelle `scan-pr.yml` s'exécute.
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête** — ouvre une pull request Dependabot et ses vérifications :
 > 1. Qu'est-ce qui garantit qu'une pull request Dependabot n'introduit pas de nouvelle vulnérabilité avant la fusion ?
 > 2. Rescan quotidien et Dependabot : en quoi sont-ils complémentaires ?
 

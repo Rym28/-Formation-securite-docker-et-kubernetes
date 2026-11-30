@@ -1,8 +1,6 @@
 # Atelier 06 — Protéger l'accès au cluster : API server, Secrets et RBAC
 
-> **Module 3** · **Objectifs 1 et 2** · **Jour 2** · **≈ 90 min**
-
-**À la fin, tu sauras :**
+**Objectifs pédagogiques**
 
 - cartographier la surface d'attaque du control plane (API server, kubelet, etcd, identifiants) ;
 - démontrer le vol d'un token de pod et la lecture d'un Secret dans etcd, puis chiffrer les Secrets au repos ;
@@ -10,7 +8,7 @@
 
 **La règle :** aucune identité n'existe dans le cluster sans avoir été explicitement autorisée, et chacune ne reçoit que le strict nécessaire.
 
-**Le contexte.** Tel que son chart le déploie, campus-app est une maison sans serrures : chaque pod porte un token de l'API server, le mot de passe PostgreSQL dort en clair dans etcd, et n'importe quel binding posé « pour dépanner » ouvre le cluster. Cet atelier ferme les **portes d'accès** ; l'atelier 07 durcira les pods et le réseau, l'atelier 08 ajoutera le contrôle d'admission.
+**Le contexte.** Tel que son chart le déploie, campus-app est une maison sans serrures : chaque pod porte un token de l'API server, le mot de passe PostgreSQL est stocké dans etcd sans que personne ait vérifié sous quelle forme, et n'importe quel binding posé « pour dépanner » ouvre le cluster. Cet atelier ferme les **portes d'accès** ; l'atelier 07 durcira les pods et le réseau, l'atelier 08 ajoutera le contrôle d'admission.
 
 > **🖥️ Où taper les commandes ?**
 > Sur **ton poste** : **PowerShell** sous Windows, **Terminal** sous macOS ou Linux. Tu pilotes le cluster AWS **à distance**, avec le kubeconfig de l'atelier 00. Reste dans le **dossier de l'atelier** : les filtres `jq` fournis sont dans `scripts/requetes/`.
@@ -19,7 +17,9 @@
 
 ---
 
-## Étape 0 — Préparer l'environnement (≈ 10 min)
+## Étape 0 — Préparer l'environnement
+
+▶️ **À faire :** prépare ton environnement en cinq étapes :
 
 1. Vérifie que le Learner Lab et les 3 nœuds sont démarrés (atelier 00, « Reprendre le travail »).
 2. Ouvre un terminal à la racine de ton clone du dépôt de formation, et pointe `kubectl` sur le cluster (atelier 00, étape 7.3).
@@ -64,14 +64,41 @@ campus_pf
 campus_ingress
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>campus_pf</code></summary>
+
+```bash
+# Arrêter un éventuel port-forward précédent vers le frontend
+pkill -f "port-forward svc/campus-frontend"
+# Ouvrir un tunnel en arrière-plan : localhost:8080 -> Service campus-frontend du namespace campus
+kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
+# Code HTTP de la page d'accueil (frontend)
+curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
+# Code HTTP de l'API (le frontend relaie /api vers le backend)
+curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departments
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>campus_ingress</code></summary>
+
+```bash
+# Page d'accueil par l'Ingress Traefik : NodePort 30080 de k8s-control, en-tête Host campus.local
+curl -s -o /dev/null -w "ingress /: %{http_code}  " -H "Host: campus.local" "http://$NODE_IP:30080/"
+# Même chemin pour l'API
+curl -s -o /dev/null -w "ingress /api: %{http_code}\n" -H "Host: campus.local" "http://$NODE_IP:30080/api/departments"
+```
+
+</details>
+
 **Résultat attendu :** `frontend: 200  api: 200`, puis `ingress /: 200  ingress /api: 200`.
 
 > **⚠️ Dans chaque nouveau terminal**, redéfinis `KUBECONFIG` et recharge `env` (`. .\scripts\starter\env.ps1` ou `source scripts/starter/env.sh`). Relance `campus_pf` après chaque redéploiement : un port-forward reste attaché à un pod qui disparaît.
 
 5. Ouvre `~/campus-app` dans **VS Code**. Le starter y a déposé les fichiers de l'atelier : `securite/serviceaccounts.yaml`, `securite/rbac-equipes.yaml`, `securite/rbac-ci.yaml`, `campus-chart/values-securise.yaml` et le dossier `securite/acces/`.
 
-> **❓ À toi de répondre**
-> Pendant le déploiement : dans `campus-chart/values.yaml` et `campus-chart/templates/postgres.yaml`, où se trouve le mot de passe de la base, et comment arrive-t-il jusqu'au pod ?
+> **🕵️ Enquête** — pendant le déploiement : dans `campus-chart/values.yaml` et `campus-chart/templates/postgres.yaml`, où se trouve le mot de passe de la base, et comment arrive-t-il jusqu'au pod ?
 
 <details>
 <summary><strong>Repartir de zéro</strong></summary>
@@ -82,13 +109,13 @@ Relance `02-preparer-environnement` : il supprime tout ce que les ateliers 06 à
 
 ---
 
-## Exercice 1 — Cartographier la surface d'attaque de l'API server (≈ 15 min)
+## Exercice 1 — Cartographier la surface d'attaque de l'API server
 
 L'API server est la seule porte légitime du cluster. Autour de lui, trois portes à surveiller : le **kubelet** de chaque nœud (port 10250), **etcd** (2379/2380, il stocke tout, Secrets compris) et les **identifiants** (kubeconfig des humains, tokens des pods).
 
 ### Étape 1 — Lire les options de l'API server
 
-Affiche les options de sécurité de l'API server (pod statique créé par kubeadm) :
+▶️ **À faire :** affiche les options de sécurité de l'API server (un pod statique créé par kubeadm) :
 
 ```bash
 # Options de l'API server qui touchent à l'authentification, l'autorisation, etcd et le chiffrement
@@ -99,14 +126,14 @@ kubectl -n kube-system get pod kube-apiserver-k8s-control -o json | jq -r --arg 
 
 ### Étape 2 — Tester kubelet et etcd depuis le nœud
 
-Ouvre un shell sur `k8s-control`. Le pod de débogage monte le disque du nœud sur `/host`, et `chroot /host` t'y place :
+▶️ **À faire :** ouvre un shell sur `k8s-control`. Le pod de débogage monte le disque du nœud sur `/host`, et `chroot /host` t'y place :
 
 ```bash
 # Ouvrir un shell root sur le nœud k8s-control (pod de débogage du nœud)
 kubectl debug node/k8s-control -it --profile=sysadmin --image=ubuntu:24.04 -- chroot /host bash
 ```
 
-Dans ce shell (invite `root@k8s-control`), liste les ports en écoute, puis teste kubelet et etcd **sans certificat** :
+▶️ **À faire :** dans ce shell (invite `root@k8s-control`), liste les ports en écoute, puis frappe à la porte du kubelet et d'etcd **sans certificat** :
 
 ```bash
 # Ports du control plane en écoute
@@ -131,14 +158,20 @@ exit
 - controller-manager (10257) et scheduler (10259) n'écoutent que sur `127.0.0.1` ;
 - `admin.conf` expire dans **un an**.
 
-> **❓ À toi de répondre**
-> 1. Pourquoi etcd est-il la cible la plus précieuse du control plane ? A) Il exécute les conteneurs ; B) Il contient tout l'état du cluster, Secrets compris, et le lire revient à tout lire sans passer par RBAC ; C) Il est exposé sur Internet par défaut.
+> **⭐ ⚖️ Tu tranches** — 1. Pourquoi etcd est-il la cible la plus précieuse du control plane ?
+> A) Il exécute les conteneurs · B) Il contient tout l'état du cluster, Secrets compris, et le lire revient à tout lire sans passer par RBAC · C) Il est exposé sur Internet par défaut
+>
+> **🕵️ Enquête**
 > 2. Quel réglage protège le kubelet, lequel protège etcd ? Que ferait un attaquant si l'un manquait ?
+>
+> **🎭 Dans la peau de l'attaquant**
 > 3. Tu viens d'obtenir un shell root sur le control plane avec une seule commande `kubectl`. Quel droit RBAC le permet ? Qui doit le détenir ?
 
 ### Étape 3 — Auditer l'accès anonyme et ton identité
 
-Appelle l'API server **sans aucun identifiant**, puis cherche qui accorde des droits aux anonymes :
+▶️ **À faire :** appelle l'API server **sans aucun identifiant**, puis cherche qui accorde des droits aux anonymes :
+
+> **🔮 Ton pari** — sans identifiant, la lecture des Secrets de `campus` renverra-t-elle `401` ou `403` ?
 
 ```bash
 # Version du cluster, sans identifiant
@@ -161,20 +194,24 @@ kubectl auth whoami
 
 > **⚠️ Ne pose pas `--anonymous-auth=false` sur ce cluster.** Les sondes de l'API server appellent `/livez` sans identifiant : elles recevraient un 401 et le kubelet redémarrerait l'API server en boucle. La bonne pratique ici : aucune liaison vers les anonymes hors `system:public-info-viewer`, et API server non exposé à Internet.
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête**
 > 1. Pourquoi `403` et non `401` ? Qu'est-ce que cela t'apprend sur l'API server ?
-> 2. Quelles informations un attaquant non authentifié obtient-il déjà ?
-> 3. Ton kubeconfig administrateur fuit demain : combien de temps l'attaquant reste-t-il administrateur, et pourquoi ne peux-tu pas « révoquer » ce certificat ?
+>
+> **🎭 Dans la peau de l'attaquant**
+> 2. Tu n'as aucun identifiant : quelles informations obtiens-tu déjà ?
+>
+> **⭐ 💥 Et si… ton kubeconfig administrateur fuitait demain ?**
+> 3. Combien de temps l'attaquant reste-t-il administrateur, et pourquoi ne peux-tu pas « révoquer » ce certificat ?
 
 ---
 
-## Exercice 2 — Voler un token, lire etcd, puis chiffrer les Secrets (≈ 25 min)
+## Exercice 2 — Voler un token, lire etcd, puis chiffrer les Secrets
 
 ### Étape 1 — Voler le token d'un pod campus-backend
 
-Le chart ne précise aucun ServiceAccount : les pods utilisent `default`, et Kubernetes monte son token dans chacun. Joue l'attaquant qui exécute des commandes dans le backend.
+Le chart ne précise aucun ServiceAccount : les pods utilisent `default`, et Kubernetes monte son token dans chacun.
 
-Liste ce qui est monté, puis copie le token dans une variable de ton terminal :
+▶️ **À faire :** joue l'attaquant qui exécute des commandes dans le backend : liste ce qui est monté, puis copie le token dans une variable de ton terminal :
 
 **Windows (PowerShell)**
 
@@ -196,10 +233,9 @@ TOKEN=$(kubectl exec -n campus deploy/campus-backend -- cat /var/run/secrets/kub
 
 > **⚠️ Garde ce terminal ouvert** jusqu'à l'exercice 3 : il y vérifie que ce token volé est devenu inutilisable.
 
-Ouvre `scripts/requetes/jwt.jq`, puis décode le token avec ce filtre :
+▶️ **À faire :** ouvre `scripts/requetes/jwt.jq`, puis décode le token avec ce filtre :
 
-> **❓ À toi de répondre**
-> Que fait ce filtre, étape par étape ? Pourquoi remplace-t-il `-` et `_` ?
+> **🕵️ Enquête** — que fait ce filtre, étape par étape ? Pourquoi remplace-t-il `-` et `_` ?
 
 ```bash
 # Décoder le token : identité, pod, expiration
@@ -210,7 +246,7 @@ curl -sk -H "Authorization: Bearer $TOKEN" "$APISERVER/api/v1/namespaces/campus/
 
 **Résultat attendu :** `system:serviceaccount:campus:default`, le nom du pod, une expiration lointaine (jusqu'à un an : kubeadm prolonge les tokens montés, par compatibilité), puis `403`. Le token **fonctionne** (l'API sait qui tu es), mais `default` n'a presque aucun droit… pour l'instant.
 
-Simule maintenant l'erreur classique : un collègue donne `edit` au ServiceAccount `default` « pour qu'un outil de debug marche ». Puis rejoue l'attaque :
+▶️ **À faire :** simule l'erreur classique (un collègue donne `edit` au ServiceAccount `default` « pour qu'un outil de debug marche »), puis rejoue l'attaque :
 
 ```bash
 # VOLONTAIREMENT NON SÉCURISÉ — donner edit au ServiceAccount partagé default
@@ -223,22 +259,26 @@ curl -sk -H "Authorization: Bearer $TOKEN" "$APISERVER/api/v1/namespaces/campus/
 
 **Résultat attendu :** la liste des Secrets, dont `campus-postgres-secret` **et** `sh.helm.release.v1.campus.v1` (la release Helm, qui contient toutes les values), puis le mot de passe en clair : `campus_secure_password`.
 
-> **❓ À toi de répondre**
-> 1. Qu'est-ce qui a rendu le vol possible ? A) Le base64, trop faible ; B) Un token monté sans besoin, plus un droit RBAC trop large sur le compte partagé `default` ; C) Le backend en root.
+> **⭐ ⚖️ Tu tranches** — 1. Qu'est-ce qui a rendu le vol possible ?
+> A) Le base64, trop faible · B) Un token monté sans besoin, plus un droit RBAC trop large sur le compte partagé `default` · C) Le backend en root
+>
+> **🎭 Dans la peau de l'attaquant** — tu cherches un pod par où entrer.
 > 2. Quels pods du namespace profitent du binding `outil-debug` ? Pourquoi est-ce pire que s'il visait un compte dédié ?
 
 > **⚠️ Ne supprime pas tout de suite `outil-debug`** : l'exercice 3 commence par le **détecter**.
 
 ### Étape 2 — Lire le Secret directement dans etcd
 
-Ouvre un shell sur `k8s-control` :
+▶️ **À faire :** ouvre un shell sur `k8s-control` :
 
 ```bash
 # Ouvrir un shell root sur le nœud k8s-control
 kubectl debug node/k8s-control -it --profile=sysadmin --image=ubuntu:24.04 -- chroot /host bash
 ```
 
-Dans ce shell, définis une fonction qui lit une clé d'etcd avec les certificats du control plane, puis cherche le mot de passe :
+▶️ **À faire :** dans ce shell, définis une fonction qui lit une clé d'etcd avec les certificats du control plane, puis cherche le mot de passe :
+
+> **🔮 Ton pari** — dans etcd, trouveras-tu le mot de passe PostgreSQL en clair, encodé en base64, ou chiffré ?
 
 ```bash
 # Lire une clé d'etcd avec le client etcdctl du pod etcd et les certificats du control plane
@@ -249,13 +289,13 @@ etcd_get /registry/secrets/campus/campus-postgres-secret | grep -a -o -E 'campus
 
 **Résultat attendu :** `campus_secure_password`, tel quel. Quiconque accède à etcd, au disque du control plane ou à une sauvegarde lit tous les Secrets.
 
-**Reste dans ce shell** pour l'étape 3.
+▶️ **À faire :** reste dans ce shell pour l'étape 3.
 
 ### Étape 3 — Chiffrer les Secrets au repos dans etcd
 
 L'API server lit une `EncryptionConfiguration` : le premier fournisseur sert à **écrire**, tous servent à **lire**. On place `secretbox` en tête, et `identity` (pas de chiffrement) en dernier pour relire les Secrets encore en clair.
 
-Toujours dans le shell du nœud, crée la configuration avec une clé aléatoire, et sauvegarde le manifest de l'API server :
+▶️ **À faire :** toujours dans le shell du nœud, crée la configuration avec une clé aléatoire, et sauvegarde le manifest de l'API server :
 
 ```bash
 # Le chiffrement est-il déjà en place (passage précédent) ?
@@ -282,7 +322,7 @@ chmod 600 /etc/kubernetes/enc/encryption-config.yaml
 cp /etc/kubernetes/manifests/kube-apiserver.yaml /root/kube-apiserver.yaml.bak
 ```
 
-Prépare le manifest modifié à part : le drapeau, le montage et le volume, soit 8 lignes ajoutées :
+▶️ **À faire :** prépare à part une copie modifiée du manifest, avec le drapeau, le montage et le volume, soit 8 lignes ajoutées :
 
 ```bash
 # Ajouter le drapeau --encryption-provider-config, le montage et le volume (8 lignes)
@@ -293,14 +333,14 @@ diff /root/kube-apiserver.yaml.bak /tmp/kube-apiserver.yaml
 
 **Résultat attendu :** exactement 8 lignes `>`. Sinon, **ne copie pas** : appelle le formateur.
 
-Mets le manifest en place. Le kubelet redémarre aussitôt l'API server, et **ton shell se coupe** : c'est normal.
+▶️ **À faire :** mets le manifest en place. Le kubelet redémarre aussitôt l'API server, et **ton shell se coupe** : c'est normal.
 
 ```bash
 # Remplacer le manifest : l'API server redémarre avec le chiffrement
 cp /tmp/kube-apiserver.yaml /etc/kubernetes/manifests/kube-apiserver.yaml
 ```
 
-Sur ton poste, attends le retour de l'API server (30 à 90 s), puis vérifie l'option :
+▶️ **À faire :** sur ton poste, attends le retour de l'API server (30 à 90 s), puis vérifie que l'option est active :
 
 **Windows (PowerShell)**
 
@@ -325,7 +365,7 @@ kubectl get secrets -A -o json | kubectl replace -f -
 kubectl get secret campus-postgres-secret -n campus -o go-template='{{.data.POSTGRES_PASSWORD | base64decode}}'
 ```
 
-Relis enfin etcd, dans un nouveau shell sur le nœud :
+▶️ **À faire :** relis enfin etcd, dans un nouveau shell sur le nœud :
 
 ```bash
 # Ouvrir un shell root sur le nœud k8s-control
@@ -349,25 +389,28 @@ Des messages `Conflict` pendant la réécriture sont sans gravité : d'autres co
 
 > **💡 Limite :** la clé est sur le disque du control plane, à côté d'etcd. En production, on la confie à un KMS externe (fournisseur `kms` v2).
 
-> **❓ À toi de répondre**
-> 1. Le token volé fonctionnait avant même `outil-debug` (`403`, pas `401`). Pourquoi est-ce déjà un problème ?
+> **🎭 Dans la peau de l'attaquant**
+> 1. Ton token volé fonctionnait avant même `outil-debug` (`403`, pas `401`). Pourquoi est-ce déjà un problème ?
+>
+> **💥 Et si… tu avais oublié la réécriture ?**
 > 2. Pourquoi réécrire tous les Secrets après l'activation du chiffrement ?
+>
+> **⭐ 🪤 Question piège**
 > 3. Contre quels scénarios ce chiffrement protège-t-il, et contre lesquels ne fait-il rien ?
 
 ---
 
-## Exercice 3 — Auditer le RBAC et donner une identité dédiée à chaque composant (≈ 20 min)
+## Exercice 3 — Auditer le RBAC et donner une identité dédiée à chaque composant
 
 Une autorisation RBAC se lit en trois morceaux : **qui** (sujet), **quoi** (`Role` ou `ClusterRole`), **où** (`RoleBinding` = un namespace, `ClusterRoleBinding` = tout le cluster). RBAC ne sait pas « interdire » : il suffit de ne rien accorder.
 
 ### Étape 1 — Auditer les liaisons RBAC et supprimer la faille
 
-Ouvre `scripts/requetes/cluster-admin.jq` et `scripts/requetes/liaisons-sa-campus.jq`.
+▶️ **À faire :** ouvre `scripts/requetes/cluster-admin.jq` et `scripts/requetes/liaisons-sa-campus.jq`.
 
-> **❓ À toi de répondre**
-> Que cherche chacun de ces deux filtres ?
+> **🕵️ Enquête** — que cherche chacun de ces deux filtres ?
 
-Lance les deux audits, puis regarde les droits de `default` :
+▶️ **À faire :** lance les deux audits, puis regarde les droits de `default` :
 
 ```bash
 # Qui détient cluster-admin ?
@@ -380,7 +423,7 @@ kubectl auth can-i --list --as=system:serviceaccount:campus:default -n campus
 
 **Résultat attendu :** `cluster-admin` n'est lié qu'à des groupes système, et la seconde requête révèle `RoleBinding campus/outil-debug -> ClusterRole/edit`.
 
-Supprime la faille et vérifie :
+▶️ **À faire :** supprime la faille, puis vérifie :
 
 ```bash
 # Supprimer la liaison dangereuse
@@ -389,18 +432,17 @@ kubectl delete rolebinding outil-debug -n campus
 kubectl auth can-i get secrets -n campus --as=system:serviceaccount:campus:default
 ```
 
-> **❓ À toi de répondre**
-> Laquelle des requêtes a révélé la faille ? Pourquoi la première ne pouvait-elle pas la montrer ?
+> **⭐ 🕵️ Enquête** — laquelle des requêtes a révélé la faille ? Pourquoi la première ne pouvait-elle pas la montrer ?
 
 ### Étape 2 — Créer des ServiceAccounts dédiés sans token
 
-Ouvre `~/campus-app/securite/serviceaccounts.yaml` dans VS Code.
+▶️ **À faire :** ouvre `~/campus-app/securite/serviceaccounts.yaml` dans VS Code.
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête**
 > 1. Combien de comptes ce fichier crée-t-il ? Que signifie `automountServiceAccountToken: false` ?
 > 2. Aucun de ces comptes n'a de droit. Pourquoi en créer un par composant quand même ?
 
-Valide-le contre l'API server, puis applique-le :
+▶️ **À faire :** valide-le contre l'API server, puis applique-le :
 
 ```bash
 # Valider le manifest contre l'API server, sans rien créer
@@ -413,18 +455,20 @@ kubectl apply -f $HOME/campus-app/securite/serviceaccounts.yaml
 
 Le starter a remplacé trois templates du chart par des versions **paramétrables** (et gardé les originaux dans `securite/origine/templates/`). Sans surcouche, elles rendent le même déploiement ; avec `values-securise.yaml`, elles durcissent.
 
-Compare l'original et la version paramétrable du backend (lignes `+` = ajoutées) :
+▶️ **À faire :** compare l'original et la version paramétrable du backend (lignes `+` = ajoutées) :
 
 ```bash
 # Ce que le template paramétrable ajoute au template d'origine
 git diff --no-index $HOME/campus-app/securite/origine/templates/backend.yaml $HOME/campus-app/campus-chart/templates/backend.yaml
 ```
 
-Ouvre ensuite `~/campus-app/campus-chart/values-securise.yaml`, et `~/campus-app/securite/acces/db-password` (mot de passe aléatoire créé par le starter).
+▶️ **À faire :** ouvre ensuite `~/campus-app/campus-chart/values-securise.yaml`, et `~/campus-app/securite/acces/db-password` (mot de passe aléatoire créé par le starter).
 
-> **❓ À toi de répondre**
+> **🕵️ Enquête**
 > 1. Dans le template, quelle ligne choisit le ServiceAccount ? Que se passe-t-il si `backend.serviceAccountName` est vide ?
 > 2. Quelle valeur prend `automountServiceAccountToken` sans surcouche ? Pourquoi ce choix garde-t-il le chart d'origine intact ?
+>
+> **💥 Et si… tu poussais tout `~/campus-app` sur GitHub ?**
 > 3. Pourquoi `values-securise.yaml` peut-il être versionné, et pas `securite/acces/db-password` ?
 
 <details>
@@ -434,7 +478,7 @@ Les blocs `{{- with … }}` et `{{- if … }}` n'écrivent leur contenu que si l
 
 </details>
 
-Valide le rendu contre l'API server, puis déploie avec la surcouche et le nouveau mot de passe (lu dans le fichier par `--set-file`) :
+▶️ **À faire :** valide le rendu contre l'API server, puis déploie avec la surcouche et le nouveau mot de passe (lu dans le fichier par `--set-file`) :
 
 ```bash
 # Se placer dans ta copie de l'application (popd ramène ensuite dans le dossier de l'atelier)
@@ -462,7 +506,7 @@ Les avertissements `missing the kubectl.kubernetes.io/last-applied-configuration
 
 > **💡 Retiens cette commande `helm upgrade`** (surcouche et `--set-file`) : sans le `--set-file`, Helm remettrait le mot de passe de `values.yaml`. Tu la retrouveras aux ateliers 07 et 08.
 
-Vérifie que le token a disparu des pods, et que le token volé est mort avec son pod :
+▶️ **À faire :** vérifie que le token a disparu des pods, et que le token volé est mort avec son pod :
 
 ```bash
 # Plus de token monté dans le backend (attendu : No such file or directory)
@@ -473,7 +517,7 @@ kubectl get pods -n campus -o custom-columns=POD:.metadata.name,SA:.spec.service
 curl -sk -H "Authorization: Bearer $TOKEN" "$APISERVER/api/v1/namespaces/campus/secrets" | jq '{code, message}'
 ```
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête**
 > 1. Le token volé reçoit `401` et non plus `403`. Qu'est-ce qui a changé ?
 > 2. Le Secret `sh.helm.release.v1.campus.v2` existe-t-il ? Que contient-il désormais, et qui peut le lire ?
 
@@ -493,17 +537,17 @@ Attends une minute et relance `campus_pf`. Un `api: 500` : le backend s'est conn
 
 ---
 
-## Exercice 4 — Rôles d'équipe, accès nominatif et identité CI (≈ 20 min)
+## Exercice 4 — Rôles d'équipe, accès nominatif et identité CI
 
 ### Étape 1 — Définir des rôles d'équipe et les tester
 
-Ouvre `~/campus-app/securite/rbac-equipes.yaml`.
+▶️ **À faire :** ouvre `~/campus-app/securite/rbac-equipes.yaml`.
 
-> **❓ À toi de répondre**
+> **🕵️ Enquête**
 > 1. Quels droits reçoivent les développeurs (`campus-devs`) ? Et les ops (`campus-ops`) ?
 > 2. Pourquoi ni l'un ni l'autre n'a `secrets` ni `pods/exec` ?
 
-Applique-le :
+▶️ **À faire :** applique-le :
 
 ```bash
 # Valider puis créer les rôles et liaisons d'équipe
@@ -511,7 +555,7 @@ kubectl apply --dry-run=server -f $HOME/campus-app/securite/rbac-equipes.yaml
 kubectl apply -f $HOME/campus-app/securite/rbac-equipes.yaml
 ```
 
-Teste les droits en **empruntant l'identité** d'alice (développeuse) et de bob (ops) :
+▶️ **À faire :** teste les droits en **empruntant l'identité** d'alice (développeuse) et de bob (ops) :
 
 **Windows (PowerShell)**
 
@@ -539,20 +583,20 @@ for t in "patch deployments" "patch deployments --subresource=scale" "delete pod
 
 > **⚠️ Piège : `kubectl auth can-i create pods/exec` ne teste pas `exec`.** Pour `kubectl`, `pods/exec` signifie « le pod **nommé** `exec` ». Une sous-ressource (`exec`, `log`, `scale`) se teste avec `--subresource=…`.
 
-> **❓ À toi de répondre**
-> Pourquoi ne pas donner le ClusterRole `edit` aux ops ? A) `edit` n'existe que pour les ServiceAccounts ; B) `edit` donne aussi les Secrets, `pods/exec` et la création de pods ; C) `edit` s'applique forcément à tous les namespaces.
+> **⭐ ⚖️ Tu tranches** — pourquoi ne pas donner le ClusterRole `edit` aux ops ?
+> A) `edit` n'existe que pour les ServiceAccounts · B) `edit` donne aussi les Secrets, `pods/exec` et la création de pods · C) `edit` s'applique forcément à tous les namespaces
 
 ### Étape 2 — Créer un accès nominatif et court pour alice
 
 Plutôt que de partager le kubeconfig administrateur, alice reçoit un certificat individuel, signé par le cluster, valable 8 heures.
 
-Ouvre `~/campus-app/securite/acces/creer-csr-alice.sh`.
+▶️ **À faire :** ouvre `~/campus-app/securite/acces/creer-csr-alice.sh`.
 
-> **❓ À toi de répondre**
+> **🕵️ Enquête**
 > 1. Qu'est-ce qui fait d'alice un membre du groupe `campus-devs` ?
 > 2. Que fixe `expirationSeconds: 28800` ?
 
-Lance le script dans un conteneur Alpine (il contient `openssl`), puis soumets la demande au cluster et approuve-la :
+▶️ **À faire :** lance le script dans un conteneur Alpine (il contient `openssl`), puis soumets la demande au cluster et approuve-la :
 
 ```bash
 # Générer la clé, la CSR et le manifest alice-csr.yaml (openssl dans un conteneur)
@@ -567,7 +611,7 @@ kubectl certificate approve alice
 kubectl get csr alice
 ```
 
-Récupère le certificat signé et la CA du cluster dans des fichiers :
+▶️ **À faire :** enregistre dans des fichiers le certificat signé d'alice et la CA du cluster :
 
 **Windows (PowerShell)**
 
@@ -587,7 +631,7 @@ kubectl get csr alice -o go-template='{{.status.certificate | base64decode}}' > 
 kubectl get configmap kube-root-ca.crt -n campus -o jsonpath='{.data.ca\.crt}' > $HOME/campus-app/securite/acces/ca.crt
 ```
 
-Construis son kubeconfig, sans aucun élément de ton identité administrateur, puis teste-le :
+▶️ **À faire :** construis son kubeconfig, sans aucun élément de ton identité administrateur, puis teste-le :
 
 ```bash
 # Le cluster : adresse de l'API et CA
@@ -612,19 +656,24 @@ kubectl --kubeconfig=$HOME/campus-app/securite/acces/alice.kubeconfig get pods -
 
 > **⚠️ `~/campus-app/securite/acces/` contient des clés privées et un mot de passe** : ne le versionne jamais.
 
-> **❓ À toi de répondre**
+> **🎭 Dans la peau de l'attaquant** — tu es bob, et tu veux la base.
 > 1. bob ne peut pas `get secrets`, mais il peut `patch deployments`. Comment pourrait-il quand même obtenir le mot de passe PostgreSQL ?
+>
+> **💥 Et si… ?**
 > 2. Que se passerait-il si quelqu'un signait une CSR avec `O=system:masters` ?
-> 3. Pourquoi 8 heures plutôt qu'un an ?
+>
+> **⭐ ⚖️ Tu tranches** — 3. Pourquoi 8 heures plutôt qu'un an ?
+> A) Kubernetes refuse les certificats de plus de 8 heures · B) Un certificat ne se révoque pas : une durée courte borne la fenêtre d'une fuite · C) Pour alléger l'API server
 
 ### Étape 3 — Déléguer un accès minimal à la chaîne CI
 
-Une chaîne CI n'est pas une personne : elle reçoit un **ServiceAccount** et un jeton court. Ouvre `~/campus-app/securite/rbac-ci.yaml`.
+Une chaîne CI n'est pas une personne : elle reçoit un **ServiceAccount** et un jeton court.
 
-> **❓ À toi de répondre**
-> Quels verbes ce rôle accorde-t-il, sur quelles ressources ? Pourquoi `patch` sur les Deployments, mais pas `create` sur les pods ?
+▶️ **À faire :** ouvre `~/campus-app/securite/rbac-ci.yaml`.
 
-Applique-le, puis audite ses droits :
+> **🕵️ Enquête** — quels verbes ce rôle accorde-t-il, sur quelles ressources ? Pourquoi `patch` sur les Deployments, mais pas `create` sur les pods ?
+
+▶️ **À faire :** applique-le, puis audite ses droits :
 
 ```bash
 # Valider puis créer l'identité CI et son rôle
@@ -650,7 +699,7 @@ for t in "patch deployments" "get secrets" "create pods" "create pods --subresou
 
 **Résultat attendu :** `yes` uniquement pour `patch deployments`.
 
-Émets un jeton de 10 minutes, comme le ferait le pipeline au moment du déploiement :
+▶️ **À faire :** émets un jeton de 10 minutes, comme le ferait le pipeline au moment du déploiement :
 
 **Windows (PowerShell)**
 
@@ -666,7 +715,7 @@ $T = kubectl create token campus-ci-deployer -n campus --duration=10m
 T=$(kubectl create token campus-ci-deployer -n campus --duration=10m)
 ```
 
-Utilise-le avec un kubeconfig **vide** (`vide.kubeconfig`) : la commande n'utilise alors que le jeton CI, jamais ton identité administrateur :
+▶️ **À faire :** utilise-le avec un kubeconfig **vide** (`vide.kubeconfig`) : la commande n'utilise alors que le jeton CI, jamais ton identité administrateur :
 
 ```bash
 # Décoder le jeton : identité et expiration
@@ -683,9 +732,11 @@ kubectl --kubeconfig=$HOME/campus-app/securite/acces/vide.kubeconfig --server=$A
 
 > **💡 Pourquoi `kubectl set image` et pas `helm upgrade` dans la CI ?** Helm range chaque release dans un **Secret** du namespace : un pipeline Helm doit donc lire et écrire les Secrets de `campus`, y compris celui de la base.
 
-> **❓ À toi de répondre**
+> **⭐ 🎭 Dans la peau de l'attaquant** — tu as pris la main sur le pipeline.
 > 1. Avec `patch deployments`, que pourrait faire exécuter le compte CI, et à quel Secret accéder ? Quels contrôles des ateliers 07 et 08 réduisent ce risque ?
-> 2. Le jeton expire en 10 minutes. Qu'est-ce que cela change si le journal du pipeline fuite ?
+>
+> **💥 Et si… le journal du pipeline fuitait ?**
+> 2. Le jeton expire en 10 minutes. Qu'est-ce que cela change ?
 
 ---
 

@@ -1,8 +1,6 @@
 # Atelier 02 — Durcir l'image et l'exécution des conteneurs
 
-> **Module 2** · **Objectifs 1 et 2** · **Jour 1** · **≈ 75 min**
-
-**À la fin, tu sauras :**
+**Objectifs pédagogiques**
 
 - construire une image backend minimale, non-root, épinglée par digest ;
 - mesurer les privilèges qu'un conteneur reçoit par défaut ;
@@ -16,7 +14,9 @@
 
 ---
 
-## Étape 0 — Préparer l'environnement (≈ 5 min)
+## Étape 0 — Préparer l'environnement
+
+▶️ **À faire :** prépare ton poste et ta copie de l'application, en quatre temps :
 
 1. Démarre **Docker Desktop**.
 2. Dans un terminal, place-toi à la racine de ton clone du dépôt de formation (`formation`).
@@ -75,13 +75,13 @@ docker rmi campus-backend:1.1.0 campus-frontend:1.1.0
 
 ---
 
-## Exercice 1 — Durcir l'image backend (≈ 35 min)
+## Exercice 1 — Durcir l'image backend
 
 ### Étape 1 — Inspecter le Dockerfile durci
 
-Ouvre côte à côte, dans VS Code, `securite/origine/backend-1.0.0.Dockerfile` (l'origine) et `backend/Dockerfile` (la version durcie à compléter). Lis-les sans rien modifier.
+▶️ **À faire :** ouvre côte à côte, dans VS Code, `securite/origine/backend-1.0.0.Dockerfile` (l'origine) et `backend/Dockerfile` (la version durcie à compléter). Lis-les sans rien modifier.
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête** — compare les deux Dockerfiles comme un auditeur :
 > 1. Le Dockerfile durci a deux `FROM`. Que contient chaque étape, et laquelle se retrouve dans l'image finale ?
 > 2. Que font les lignes `addgroup` / `adduser` ? Pourquoi un UID fixe supérieur à 10000, sans shell ni répertoire personnel ?
 > 3. Pourquoi le JAR est-il copié avec `--chown=root:root --chmod=0444`, alors que l'application ne tourne pas en root ?
@@ -98,7 +98,7 @@ Docker sait alors si l'application répond, et pas seulement si le processus exi
 
 Un tag (`21-jre-alpine`) peut être déplacé par l'éditeur. Un digest (`sha256:…`) désigne un contenu précis.
 
-Tire les deux images de base, puis affiche leur digest :
+▶️ **À faire :** télécharge les deux images de base, puis affiche leur digest :
 
 ```bash
 # Tirer l'image de build
@@ -113,8 +113,8 @@ docker inspect --format '{{index .RepoDigests 0}}' eclipse-temurin:21-jre-alpine
 
 **Résultat attendu :** deux lignes de la forme `image@sha256:…`.
 
-> **❓ À toi de répondre**
-> 1. L'éditeur republie demain `21-jre-alpine` avec un autre contenu. Que se passe-t-il au prochain build avec le tag ? Avec le digest ?
+> **⭐ 💥 Et si… l'éditeur republiait demain `21-jre-alpine` avec un autre contenu ?**
+> 1. Que se passe-t-il au prochain build avec le tag ? Avec le digest ?
 > 2. Quel inconvénient l'épinglage introduit-il ?
 
 <details>
@@ -126,7 +126,7 @@ L'image ne reçoit plus seule les correctifs publiés sous le même tag. Qui met
 
 ### Étape 3 — Compléter le Dockerfile durci
 
-Dans `backend/Dockerfile`, remplace les champs marqués `À COMPLÉTER` :
+▶️ **À faire :** complète les champs marqués `À COMPLÉTER` dans `backend/Dockerfile` :
 
 1. `<DIGEST_MAVEN>` et `<DIGEST_JRE>` : colle la partie `sha256:…` affichée à l'étape 2 ;
 2. `eclipse-temurin:________` : le tag de l'image JRE ;
@@ -145,6 +145,8 @@ Kubernetes (`runAsNonRoot`) vérifie qu'un `USER` numérique n'est pas 0 sans li
 
 Piège : le `.dockerignore` est à la racine de `campus-app`, mais le contexte de build du backend est `backend/`. **Il ne s'applique pas.**
 
+▶️ **À faire :** prouve-le avec un faux secret, puis corrige-le :
+
 1. Ouvre `securite/demo-contexte.Dockerfile` et lis ses trois lignes.
 2. Dans VS Code, crée le fichier `backend/.env` contenant `DB_PASSWORD=FAUX-mot-de-passe-de-demo`.
 3. Lance la démonstration avec le contexte `backend/` :
@@ -156,8 +158,7 @@ docker build --no-cache --progress=plain -f securite/demo-contexte.Dockerfile ba
 
 **Résultat attendu :** dans la sortie de l'étape `RUN ls -a /ctx`, tu vois `.env`.
 
-> **❓ À toi de répondre**
-> Que fait `securite/demo-contexte.Dockerfile` ? Que prouve la présence de `.env` dans sa sortie ?
+> **🕵️ Enquête** — que fait `securite/demo-contexte.Dockerfile` ? Que prouve la présence de `.env` dans sa sortie ?
 
 4. Dans VS Code, crée `backend/.dockerignore` avec ce contenu :
 
@@ -177,20 +178,20 @@ Dockerfile*
 5. Relance la même commande `docker build`. **Résultat attendu :** `.env` n'apparaît plus.
 6. Supprime `backend/.env`.
 
-> **❓ À toi de répondre**
+> **🕵️ Enquête** — relis la démonstration et ton `.dockerignore` :
 > 1. Quel `.dockerignore` Docker applique-t-il lors d'un build ?
 > 2. Pourquoi exclure aussi `Dockerfile*` et `*.md` ?
 
 ### Étape 5 — Construire et comparer 1.0.0 et 1.1.0
 
-Construis l'image durcie :
+▶️ **À faire :** construis l'image durcie :
 
 ```bash
 # Construire l'image backend durcie
 docker build -t campus-backend:1.1.0 backend
 ```
 
-Compare la taille, l'utilisateur et les outils des deux versions :
+▶️ **À faire :** compare la taille, l'utilisateur et les outils des deux versions :
 
 ```bash
 # Lister les versions de l'image backend
@@ -207,8 +208,7 @@ docker run --rm --entrypoint sh campus-backend:1.1.0 -c 'for t in bash apt apk c
 
 **Résultat attendu :** `1.1.0` est bien plus petite et tourne en `uid=10001`.
 
-> **❓ À toi de répondre**
-> Qu'est-ce qui a changé, et qu'est-ce qui reste ?
+> **⭐ 🎭 Dans la peau de l'attaquant** — entre la 1.0.0 et la 1.1.0, qu'est-ce qui a changé pour toi, et qu'est-ce qui te reste ?
 
 <details>
 <summary><strong>💡 Indice : ce qui reste dans Alpine</strong></summary>
@@ -220,6 +220,8 @@ Busybox fournit `wget` et `sh`. `apk` installe des paquets. L'`ENTRYPOINT` en a-
 ### Étape 6 — Faire de même pour le frontend
 
 Le frontend tourne déjà en non-root, mais son Dockerfile ne le **déclare** pas : un scanner le signalera.
+
+▶️ **À faire :** épingle et déclare l'utilisateur du frontend, en quatre temps :
 
 1. Affiche le digest de son image de base :
 
@@ -244,16 +246,15 @@ docker run --rm --entrypoint id campus-frontend:1.1.0
 
 4. Dans `securite/RISQUES.md`, remplis la colonne « Corrigé en » pour les risques d'image traités.
 
-> **❓ À toi de répondre**
-> L'image `1.0.0` tourne déjà en `uid=101`. À quoi sert alors `USER 101:101` ?
+> **🪤 Question piège** — l'image `1.0.0` tourne déjà en `uid=101`. À quoi sert alors `USER 101:101` ?
 
 ---
 
-## Exercice 2 — Mesurer les privilèges par défaut (≈ 10 min)
+## Exercice 2 — Mesurer les privilèges par défaut
 
 ### Étape 1 — Les capabilities accordées sans rien demander
 
-Affiche les capabilities du backend d'origine, puis crée un fichier dans son dossier applicatif :
+▶️ **À faire :** affiche les capabilities du backend d'origine, puis crée un fichier dans son dossier applicatif :
 
 ```bash
 # Capabilities effectives (CapEff) et maximales (CapBnd) du backend d'origine
@@ -264,10 +265,12 @@ docker exec campus-backend-local touch /app/porte-derobee
 docker exec campus-backend-local ls -l /app/porte-derobee
 ```
 
-Lance deux fois le même test de lecture d'un fichier en `chmod 000` : avec les capabilities par défaut, puis sans aucune :
+▶️ **À faire :** lance deux fois le même test de lecture d'un fichier en `chmod 000` : avec les capabilities par défaut, puis sans aucune :
+
+> **🔮 Ton pari** — root lit-il un fichier en `chmod 000` ? Et root privé de toute capability ?
 
 ```bash
-# Root avec les capabilities par défaut lit un fichier en chmod 000
+# Root avec les capabilities par défaut tente de lire un fichier en chmod 000
 docker run --rm alpine:3.20 sh -c 'echo secret > /f && chmod 000 /f && cat /f'
 # Même test sans aucune capability
 docker run --rm --cap-drop ALL alpine:3.20 sh -c 'echo secret > /f && chmod 000 /f && cat /f'
@@ -275,9 +278,9 @@ docker run --rm --cap-drop ALL alpine:3.20 sh -c 'echo secret > /f && chmod 000 
 
 **Résultat attendu :** le premier affiche `secret`, le second `Permission denied`.
 
-> **❓ À toi de répondre**
-> 1. Pourquoi le second `cat` échoue-t-il, alors que le processus est toujours root ?
-> 2. `/app/porte-derobee` a été créé : quels deux défauts cela révèle-t-il ?
+> **⭐ 🕵️ Enquête** — pourquoi le second `cat` échoue-t-il, alors que le processus est toujours root ?
+>
+> **🎭 Dans la peau de l'attaquant** — tu as pu créer `/app/porte-derobee` : quels deux défauts cela te révèle-t-il ?
 
 <details>
 <summary><strong>💡 Indice : la capability en jeu</strong></summary>
@@ -288,10 +291,12 @@ docker run --rm --cap-drop ALL alpine:3.20 sh -c 'echo secret > /f && chmod 000 
 
 ### Étape 2 — Le danger des montages de l'hôte
 
-Monte le fichier des mots de passe de l'hôte Docker dans un conteneur, d'abord en root, puis en non-root :
+▶️ **À faire :** monte le fichier des mots de passe de l'hôte Docker dans un conteneur, d'abord en root, puis en non-root :
+
+> **🔮 Ton pari** — le montage est en lecture seule (`:ro`) : root pourra-t-il afficher les lignes de `/etc/shadow` ?
 
 ```bash
-# En root : lire le fichier des mots de passe de l'hôte monté en lecture seule
+# En root : tenter de lire le fichier des mots de passe de l'hôte monté en lecture seule
 docker run --rm -v /etc/shadow:/hote-shadow:ro alpine:3.20 head -3 /hote-shadow
 # Même montage, en utilisateur non-root
 docker run --rm --user 10001:10001 -v /etc/shadow:/hote-shadow:ro alpine:3.20 cat /hote-shadow
@@ -301,17 +306,17 @@ docker run --rm --user 10001:10001 -v /etc/shadow:/hote-shadow:ro alpine:3.20 ca
 
 **À retenir :** un conteneur applicatif ne monte jamais le socket Docker (`/var/run/docker.sock`, CIS 5.31), ni `/`, `/etc`, `/proc` ou `/var/run` de l'hôte (CIS 5.5).
 
-> **❓ À toi de répondre**
-> 1. Le montage est en `:ro`. Pourquoi n'a-t-il pas empêché la lecture ?
-> 2. Pourquoi monter le socket Docker revient-il à donner le root de l'hôte ?
+> **⭐ 🕵️ Enquête** — le montage est en `:ro`. Pourquoi n'a-t-il pas empêché la lecture ?
+>
+> **⭐ 🎭 Dans la peau de l'attaquant** — pourquoi un conteneur qui monte le socket Docker te donne-t-il le root de l'hôte ?
 
 ---
 
-## Exercice 3 — Restreindre l'exécution de la pile (≈ 25 min)
+## Exercice 3 — Restreindre l'exécution de la pile
 
 ### Étape 1 — Lancer le backend 1.1.0 avec des options restrictives
 
-Lance le backend durci sur le réseau de la pile d'origine, sans publier de port :
+▶️ **À faire :** lance le backend durci sur le réseau de la pile d'origine, sans publier de port :
 
 **Windows (PowerShell)**
 
@@ -353,7 +358,7 @@ docker run -d --name backend-durci \
 | `--memory`, `--pids-limit` | Saturer l'hôte |
 | Pas de `-p` | Joindre le backend directement |
 
-Attends une minute, puis vérifie son état :
+▶️ **À faire :** attends une minute, puis vérifie son état :
 
 ```bash
 # État du backend durci (attendu : healthy)
@@ -362,7 +367,7 @@ docker ps --filter name=backend-durci
 
 **Résultat attendu :** `Up … (healthy)`.
 
-Vérifie que l'API répond, puis rejoue les gestes de l'attaquant (écrire, installer un outil) :
+▶️ **À faire :** vérifie que l'API répond, puis rejoue les gestes de l'attaquant (écrire, installer un outil) :
 
 ```bash
 # L'API fonctionne toujours
@@ -379,8 +384,7 @@ docker exec backend-durci apk add curl
 
 **Résultat attendu :** l'API répond, `uid=10001`, capabilities à zéro, puis deux refus (`Read-only file system`, `Permission denied`).
 
-> **❓ À toi de répondre**
-> Pourquoi `CapBnd` est-il à zéro ici, et pas avec un simple `USER` non-root ?
+> **⭐ 🕵️ Enquête** — pourquoi `CapBnd` est-il à zéro ici, et pas avec un simple `USER` non-root ?
 
 <details>
 <summary><strong>💡 Indice : effectives ou limites ?</strong></summary>
@@ -396,7 +400,7 @@ docker exec backend-durci apk add curl
 
 </details>
 
-Supprime le conteneur de test :
+▶️ **À faire :** supprime le conteneur de test :
 
 ```bash
 # Supprimer le conteneur de test
@@ -405,15 +409,15 @@ docker rm -f backend-durci
 
 ### Étape 2 — Inspecter puis compléter le compose durci
 
-Ouvre `docker-compose.securise.yml` dans VS Code et lis-le sans rien modifier.
+▶️ **À faire :** ouvre `docker-compose.securise.yml` dans VS Code et lis-le sans rien modifier.
 
-> **❓ À toi de répondre**
+> **⭐ 🕵️ Enquête** — lis le compose durci comme un auditeur :
 > 1. Que fait le bloc `x-durcissement`, et comment chaque service le reprend-il (`<<: *durcissement`) ?
 > 2. Quels services sont sur les réseaux `edge`, `front` et `back` ? Pourquoi le frontend est-il le seul sur `edge`, le seul réseau qui n'est pas `internal` ?
 > 3. Combien de ports sont publiés ? Où sont passés pgAdmin et Prometheus ?
 > 4. Pourquoi PostgreSQL reçoit-il des `tmpfs` ?
 
-Complète maintenant les champs `À COMPLÉTER`, en reprenant les options de l'étape 1 :
+▶️ **À faire :** complète maintenant les champs `À COMPLÉTER`, en reprenant les options de l'étape 1 :
 
 1. `read_only`, `cap_drop`, `security_opt` dans `x-durcissement` ;
 2. l'adresse de publication du frontend : la boucle locale ;
@@ -427,7 +431,7 @@ docker pull -q postgres:16-alpine
 docker inspect --format '{{index .RepoDigests 0}}' postgres:16-alpine
 ```
 
-Enregistre, puis vérifie la syntaxe :
+▶️ **À faire :** enregistre, puis vérifie la syntaxe :
 
 ```bash
 # Valider la syntaxe du compose (aucune sortie = valide)
@@ -450,7 +454,7 @@ NGINX relaie `/api/` vers `campus-backend` (réseau `front`). Le backend joint l
 
 </details>
 
-Arrête la pile d'origine (elle occupe le port 8081), puis démarre la pile durcie :
+▶️ **À faire :** arrête la pile d'origine (elle occupe le port 8081), puis démarre la pile durcie :
 
 ```bash
 # Arrêter la pile d'origine (elle occupe le port 8081)
@@ -459,7 +463,7 @@ docker compose -f docker-compose.local.yml down
 docker compose -f docker-compose.securise.yml up -d
 ```
 
-Attends une minute, puis vérifie :
+▶️ **À faire :** attends une minute, puis vérifie :
 
 ```bash
 # Lister les services de la pile durcie et leur état
@@ -472,7 +476,7 @@ docker compose -f docker-compose.securise.yml ps
 
 ### Étape 3 — Vérifier le cloisonnement
 
-Teste l'API et l'Actuator :
+▶️ **À faire :** teste l'API et l'Actuator :
 
 **Windows (PowerShell)**
 
@@ -492,7 +496,7 @@ curl -s http://127.0.0.1:8081/api/departments | jq 'length'
 curl -s http://127.0.0.1:8081/actuator/health
 ```
 
-Liste les ports publiés, puis teste les deux chemins qui doivent être fermés (frontend → base, backend → Internet) :
+▶️ **À faire :** liste les ports publiés, puis teste les deux chemins qui doivent être fermés (frontend → base, backend → Internet) :
 
 ```bash
 # Lister les conteneurs et leurs ports publiés
@@ -510,9 +514,9 @@ docker compose -f docker-compose.securise.yml exec campus-backend wget -q -T3 -O
 - le frontend ne trouve pas `postgres` (`bad address`) ;
 - le backend ne sort pas sur Internet (`bad address`).
 
-> **❓ À toi de répondre**
-> 1. Quels risques de `RISQUES.md` marques-tu « Corrigé en : atelier 02 » ?
-> 2. Quel risque reste visiblement ouvert dans le compose ?
+> **🕵️ Enquête** — quels risques de `RISQUES.md` marques-tu « Corrigé en : atelier 02 » ?
+>
+> **⭐ 🎭 Dans la peau de l'attaquant** — quel risque reste visiblement ouvert dans le compose ?
 
 ---
 

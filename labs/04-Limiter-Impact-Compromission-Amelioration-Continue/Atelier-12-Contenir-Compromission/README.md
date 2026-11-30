@@ -1,8 +1,6 @@
 # Atelier 12 — Cloisonner pour contenir une compromission
 
-> **Module 5** · **Objectifs 2 et 4** · **Jour 3** · **≈ 55 min**
-
-**À la fin, tu sauras :**
+**Objectifs pédagogiques**
 
 - mesurer le rayon d'impact d'un pod compromis, par des tests inoffensifs ;
 - poser les garde-fous d'un namespace (Pod Security Admission, quotas, LimitRange) et prouver qu'ils bornent un abus ;
@@ -17,7 +15,7 @@
 
 ---
 
-## Étape 0 — Préparer l'environnement (≈ 10 min)
+## Étape 0 — Préparer l'environnement
 
 **Windows (PowerShell)**
 
@@ -53,7 +51,7 @@ source scripts/starter/env.sh
 
 ---
 
-## Exercice 1 — Mesurer le rayon d'impact de l'application livrée (≈ 15 min)
+## Exercice 1 — Mesurer le rayon d'impact de l'application livrée
 
 ### Étape 1 — Déployer campus-app tel que livré
 
@@ -71,7 +69,34 @@ campus_ingress
 campus_pf
 ```
 
-Crée ensuite une autre équipe dans le cluster, pour tester les mouvements latéraux :
+<details>
+<summary>🔧 Ce que fait <code>campus_ingress</code></summary>
+
+```bash
+# Le portail, par l'Ingress Traefik (NodePort 30080 de k8s-control, hôte campus.local)
+curl -s -o /dev/null -w "ingress /: %{http_code}  " -H "Host: campus.local" "http://$NODE_IP:30080/"
+# L'API, par le même chemin
+curl -s -o /dev/null -w "ingress /api: %{http_code}\n" -H "Host: campus.local" "http://$NODE_IP:30080/api/departments"
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>campus_pf</code></summary>
+
+```bash
+# Arrêter un éventuel ancien port-forward vers le frontend
+pkill -f "port-forward svc/campus-frontend"
+# Tunnel localhost:8080 vers le Service campus-frontend, en arrière-plan
+kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
+# Tester le portail puis l'API à travers le tunnel (codes HTTP)
+curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
+curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departments
+```
+
+</details>
+
+▶️ **À faire :** crée une deuxième équipe dans le cluster. Elle servira de cible : l'attaquant peut-il sortir de `campus` ?
 
 ```bash
 # Namespace et service d'une autre équipe
@@ -83,21 +108,34 @@ kubectl rollout status deployment/web -n autre-equipe
 
 ### Étape 2 — Simuler la compromission de campus-backend
 
-Ouvre `securite/module5/rayon-impact.sh`.
+▶️ **À faire :** ouvre `securite/module5/rayon-impact.sh`.
 
-> **❓ À toi de répondre**
-> Que teste ce script ? Pourquoi ces tests sont-ils inoffensifs ? Où s'exécute-t-il ?
+> **🕵️ Enquête — lis le script comme un auditeur**
+> Quelles questions pose-t-il au pod ? Pourquoi aucune ne casse rien ? Et il tourne où : sur ton poste, ou dans le pod ?
+>
+> **⭐ 🔮 Ton pari** — sur les cinq connexions testées, combien seront `OUVERT` ? Note ton chiffre avant de lancer.
 
-La fonction `rayon_impact` (chargée par `env`) envoie ce script au pod backend, qui l'exécute comme le ferait l'attaquant ; elle affiche le résultat et l'enregistre dans `securite/module5/rayon-avant.txt` :
+▶️ **À faire :** lance l'attaque. La fonction `rayon_impact` envoie le script dans le pod backend, l'exécute comme le ferait l'attaquant et garde le résultat dans `securite/module5/rayon-avant.txt` :
 
 ```bash
 # Exécuter rayon-impact.sh DANS le pod backend et enregistrer le résultat « avant »
 rayon_impact avant
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>rayon_impact</code></summary>
+
+```bash
+# Envoyer rayon-impact.sh sur l'entrée standard d'un bash lancé DANS le conteneur backend,
+# afficher le résultat et l'enregistrer dans rayon-avant.txt (argument « avant »)
+kubectl exec -i -n campus deploy/campus-backend -c backend -- bash -s < ~/campus-app/securite/module5/rayon-impact.sh | tee ~/campus-app/securite/module5/rayon-avant.txt
+```
+
+</details>
+
 **Résultat attendu (état livré) :** `uid=0(root)`, token `PRÉSENT`, écriture `POSSIBLE`, `1` mot de passe en variable, et les cinq connexions `OUVERT`.
 
-Regarde aussi ce que l'attaquant peut faire de son token, et ce que voit un visiteur anonyme :
+▶️ **À faire :** regarde ce que l'attaquant peut faire avec le jeton du pod, et ce qu'un visiteur anonyme voit de l'extérieur :
 
 ```bash
 # Droits du ServiceAccount default de campus
@@ -110,33 +148,35 @@ kubectl describe ingress -n campus
 curl -s -H "Host: campus.local" "http://${NODE_IP}:30080/actuator/health"
 ```
 
-> **❓ À toi de répondre**
-> 1. Parmi les cinq connexions ouvertes, laquelle est un flux métier légitime ? Que permettrait chacune des quatre autres ?
-> 2. Quelles routes l'Ingress envoie-t-il **directement** au backend ? Que révèle `/actuator/health` à un anonyme ?
-> 3. Lequel des risques de ton `RISQUES.md` (atelier 01) retrouves-tu ici, dans Kubernetes ?
+> **⭐ 🎭 Dans la peau de l'attaquant** — tu as un shell root dans le backend.
+> 1. Une seule des cinq connexions est un flux métier normal : laquelle ? Pour chacune des quatre autres, qu'en ferais-tu ?
+> 2. Quelles routes de l'Ingress te mènent **directement** au backend ? Que t'apprend `/actuator/health`, sans même te connecter ?
+> 3. **Déjà vu !** Quel risque de ton `RISQUES.md` (atelier 01) vient de se réaliser, cette fois dans Kubernetes ?
 
 ---
 
-## Exercice 2 — Poser les garde-fous du namespace (≈ 10 min)
+## Exercice 2 — Poser les garde-fous du namespace
 
 ### Étape 1 — Pod Security Admission, quotas et LimitRange
 
-Pose Pod Security Admission : `baseline` en refus, `restricted` en avertissement et en audit :
+▶️ **À faire :** active Pod Security Admission sur le namespace `campus`, avec deux niveaux d'exigence :
+
+- **bloquer** (`enforce`) tout pod qui ne respecte pas le profil `baseline` ;
+- **avertir** (`warn`) et **journaliser** (`audit`) tout pod qui ne respecte pas le profil plus strict `restricted`.
 
 ```bash
 # PSA : baseline bloquant, restricted en avertissement et audit
 kubectl label namespace campus --overwrite pod-security.kubernetes.io/enforce=baseline pod-security.kubernetes.io/enforce-version=v1.30 pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted
 ```
 
-> **❓ À toi de répondre**
-> Pourquoi `baseline` en enforce et pas directement `restricted` ? A) `restricted` n'existe pas en 1.30 ; B) le backend d'origine tourne en root : `restricted` bloquerait la recréation de ses pods ; C) `baseline` est plus strict.
+> **⭐ ⚖️ Tu tranches** — pourquoi `baseline` en enforce, et pas directement `restricted` ?
+> A) `restricted` n'existe pas en 1.30 · B) le backend d'origine tourne en root : `restricted` bloquerait la recréation de ses pods · C) `baseline` est plus strict
 
-Ouvre `securite/module5/namespace-campus.yaml`.
+▶️ **À faire :** ouvre `securite/module5/namespace-campus.yaml`.
 
-> **❓ À toi de répondre**
-> Que plafonne le ResourceQuota ? Que fait le LimitRange pour un conteneur qui ne déclare rien ?
+> **🕵️ Enquête** — que plafonne le ResourceQuota ? Et que fait le LimitRange d'un conteneur qui ne déclare rien ?
 
-Applique-le, puis neutralise le ServiceAccount `default` (fichier `sa-default-sans-jeton.yaml`) :
+▶️ **À faire :** applique ce fichier, puis retire au ServiceAccount `default` son jeton monté automatiquement (fichier `sa-default-sans-jeton.yaml`) :
 
 ```bash
 # Valider puis appliquer quota et LimitRange
@@ -150,14 +190,16 @@ kubectl patch serviceaccount default -n campus --patch-file $HOME/campus-app/sec
 
 ### Étape 2 — Vérifier le plafond par une inondation de pods
 
-Simule un attaquant qui lance 30 pods (minage, déni de service) :
+▶️ **À faire :** joue l'attaquant qui lance 30 pods d'un coup (minage, déni de service).
+
+> **🔮 Ton pari** — sur 30 pods demandés, combien vont réellement démarrer ?
 
 ```bash
 # Demander 30 pods
 kubectl create deployment inondation -n campus --image=busybox:1.36 --replicas=30 -- sleep 3600
 ```
 
-Attends 15 secondes, puis :
+▶️ **À faire :** attends 15 secondes, puis compte les pods réellement créés :
 
 ```bash
 # Combien de pods ont vraiment été créés ?
@@ -172,30 +214,30 @@ kubectl delete deployment inondation -n campus
 
 **Résultat attendu :** une dizaine de pods au plus (`READY 10/30` environ), et des événements `exceeded quota: campus-quota`. Le reste du cluster n'a rien senti.
 
-> **❓ À toi de répondre**
-> En quoi un ResourceQuota limite-t-il le rayon d'impact ? A) Il coupe le réseau ; B) un attaquant ne peut pas consommer assez de ressources pour priver les autres namespaces ; C) il chiffre les données.
+> **⭐ ⚖️ Tu tranches** — en quoi ce ResourceQuota limite-t-il le rayon d'impact ?
+> A) Il coupe le réseau · B) l'attaquant ne peut pas consommer assez pour priver les autres namespaces · C) il chiffre les données
 
 ---
 
-## Exercice 3 — Réappliquer le durcissement du Module 3 et ajouter la résilience (≈ 15 min)
+## Exercice 3 — Réappliquer le durcissement du Module 3 et ajouter la résilience
 
 ### Étape 1 — Relire le durcissement du Module 3
 
-Le starter a remis dans ta copie le durcissement du Module 3 : templates paramétrables, `campus-chart/values-securise.yaml`, `securite/serviceaccounts.yaml` et `securite/netpol-campus.yaml`. Ouvre-les dans VS Code.
+▶️ **À faire :** ouvre dans VS Code le durcissement du Module 3, que le starter a remis dans ta copie : les templates paramétrables, `campus-chart/values-securise.yaml`, `securite/serviceaccounts.yaml` et `securite/netpol-campus.yaml`.
 
-> **❓ À toi de répondre**
-> 1. Quelle ligne de ce durcissement fait passer « Mots de passe en env » à 0 ? (Question piège.)
-> 2. Dans `allow-dns-egress`, `namespaceSelector` et `podSelector` sont dans le même élément de `to`. Que signifie-t-il ? Et avec un tiret de plus ?
+> **⭐ 🪤 Question piège** — quelle ligne de ce durcissement fait passer « Mots de passe en env » à 0 ?
+>
+> **🕵️ Enquête** — dans `allow-dns-egress`, `namespaceSelector` et `podSelector` sont dans le même élément de `to`. Que signifie-t-il ? Et si on ajoutait un seul tiret devant `podSelector` ?
 
 ### Étape 2 — Ajouter la résilience
 
-Ouvre `securite/module5/values-resilience.yaml` et `securite/module5/resilience.yaml`.
+▶️ **À faire :** ouvre `securite/module5/values-resilience.yaml` et `securite/module5/resilience.yaml`.
 
-> **❓ À toi de répondre**
-> 1. Que fait `topologySpreadConstraints` ? Pourquoi `whenUnsatisfiable: ScheduleAnyway` et pas `DoNotSchedule` (pense à un `drain` avec deux workers) ?
-> 2. Que garantit un PodDisruptionBudget `maxUnavailable: 1` ?
+> **⭐ 💥 Et si… un worker tombait demain matin ?**
+> 1. Que fait `topologySpreadConstraints` pour toi ? Et pourquoi `ScheduleAnyway` plutôt que `DoNotSchedule` : imagine un `drain` avec seulement deux workers.
+> 2. Pendant une maintenance, que te garantit un PodDisruptionBudget `maxUnavailable: 1` ?
 
-Installe-les dans le chart, puis modifie trois templates dans VS Code :
+▶️ **À faire :** copie ces deux fichiers dans le chart, puis modifie trois templates dans VS Code :
 
 ```bash
 # La surcouche de résilience et le template des PDB
@@ -213,7 +255,7 @@ cp $HOME/campus-app/securite/module5/resilience.yaml $HOME/campus-app/campus-cha
 
 ### Étape 3 — Valider, déployer et cloisonner
 
-Crée les ServiceAccounts, puis valide et déploie avec les deux surcouches :
+▶️ **À faire :** crée les ServiceAccounts, vérifie le chart, puis déploie-le avec les deux surcouches :
 
 ```bash
 # Les ServiceAccounts dédiés (sans token)
@@ -239,7 +281,7 @@ kubectl get pdb -n campus
 
 **Résultat attendu :** 3 pods backend et 3 frontend, **répartis sur les deux workers** ; `ALLOWED DISRUPTIONS` à 1 pour chaque PDB.
 
-Applique maintenant le cloisonnement réseau, puis vérifie les accès :
+▶️ **À faire :** applique le cloisonnement réseau, puis vérifie qui peut encore joindre l'application :
 
 ```bash
 # Les 6 NetworkPolicies du Module 3
@@ -259,14 +301,13 @@ curl -s -H "Host: campus.local" "http://${NODE_IP}:30080/actuator/health"
 
 > **💡 Prometheus dans `monitoring` ?** Si kube-prometheus-stack tourne encore (atelier 10), applique aussi `securite/netpol-campus-prometheus.yaml`, qui ouvre ce seul flux.
 
-> **❓ À toi de répondre**
-> Avec `ingress.backendDirect: true` **et** ces NetworkPolicies, que renverrait `/api/dashboard` par l'Ingress ? Pourquoi `backendDirect: false` vaut-il mieux qu'ouvrir `traefik → backend:8080` ?
+> **💥 Et si… quelqu'un remettait `ingress.backendDirect: true` ?** Avec ces NetworkPolicies, que renverrait `/api/dashboard` par l'Ingress ? Et pourquoi vaut-il mieux garder `false` qu'ouvrir `traefik → backend:8080` ?
 
 ---
 
-## Exercice 4 — Rejouer la compromission et comparer (≈ 5 min)
+## Exercice 4 — Rejouer la compromission et comparer
 
-Rejoue le même script sur l'application durcie, puis compare avec l'état livré :
+▶️ **À faire :** rejoue le même script sur l'application durcie, puis compare avec l'état livré :
 
 **Windows (PowerShell)**
 
@@ -288,7 +329,7 @@ diff ~/campus-app/securite/module5/rayon-avant.txt ~/campus-app/securite/module5
 
 **Résultat attendu :** `uid=10001`, token `absent`, écriture `refusée`, et seule la connexion `campus-postgres:5432` reste `OUVERT`. Il reste `1` mot de passe en variable : c'est le **risque résiduel**.
 
-Recopie le tableau dans tes notes, en attribuant chaque gain à une couche :
+▶️ **À faire :** recopie le tableau dans tes notes, en attribuant chaque gain à une couche :
 
 | Ce que l'attaquant pouvait faire | Avant | Après | Couche qui a fermé la porte |
 | :--- | :--- | :--- | :--- |
@@ -298,9 +339,9 @@ Recopie le tableau dans tes notes, en attribuant chaque gain à une couche :
 | Joindre l'autre équipe, l'API, Internet | | | |
 | Lire le mot de passe et joindre la base | | | |
 
-> **❓ À toi de répondre**
-> 1. Si `backend-egress` était supprimée par erreur, quelles lignes repasseraient à OUVERT, et quelles protections tiendraient encore ?
-> 2. Une équipe pressée relance `helm upgrade` **sans** les surcouches. Qu'est-ce qui repasserait à « Avant » ? Quel réglage de l'exercice 2, en simple `warn`, l'aurait empêché ?
+> **⭐ 💥 Et si… ?** Deux incidents ordinaires, un vendredi à 18 h :
+> 1. Quelqu'un supprime `backend-egress` par erreur. Quelles lignes repassent à `OUVERT` ? Quelles protections tiennent encore ?
+> 2. Une équipe pressée relance `helm upgrade` **sans** les surcouches. Qu'est-ce qui revient à « Avant » ? Quel réglage de l'exercice 2, aujourd'hui en simple `warn`, l'aurait bloqué ?
 
 ---
 

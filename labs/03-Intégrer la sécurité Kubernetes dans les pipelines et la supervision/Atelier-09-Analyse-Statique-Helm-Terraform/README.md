@@ -1,8 +1,6 @@
 # Atelier 09 — Analyse statique : chart Helm et Terraform
 
-> **Module 4** · **Objectifs 2 et 3** · **Jour 2** · **≈ 75 min**
-
-**À la fin, tu sauras :**
+**Objectifs pédagogiques**
 
 - rendre un chart Helm tel qu'il part en production, et l'analyser avec Kubesec et Checkov ;
 - faire entrer dans le chart le durcissement appliqué à la main, et traiter chaque écart restant ou le justifier ;
@@ -17,7 +15,7 @@
 
 ---
 
-## Étape 0 — Préparer l'environnement (≈ 10 min)
+## Étape 0 — Préparer l'environnement
 
 **Windows (PowerShell)**
 
@@ -55,7 +53,7 @@ cd ~/campus-app
 
 **Résultat attendu :** `3.4.0` pour Checkov, `v1.28.14` pour tfsec, puis 5 pods `Running` et `==> Environnement prêt pour l'atelier 09`.
 
-Ouvre `~/campus-app` dans **VS Code**. Le dossier de travail est `securite/module4/` :
+▶️ **À faire :** ouvre `~/campus-app` dans **VS Code**. Le dossier de travail est `securite/module4/` :
 
 | Dossier ou fichier | Rôle | Exercice |
 | :--- | :--- | :--- |
@@ -66,18 +64,17 @@ Ouvre `~/campus-app` dans **VS Code**. Le dossier de travail est `securite/modul
 | `securite/module4/terraform/`, `terraform-corrige/` | Infrastructure vulnérable, puis corrigée | 3 |
 | `securite/module4/politiques/` | Politique Checkov maison | 3 |
 
-> **❓ À toi de répondre**
-> Ouvre `campus-chart/values-securise.yaml` et `securite/netpol-campus.yaml`. Qu'est-ce qui est **dans** le chart (la surcouche), et qu'est-ce qui n'y est pas (NetworkPolicies, ServiceAccounts) ?
+> **🕵️ Enquête** — ouvre `campus-chart/values-securise.yaml` et `securite/netpol-campus.yaml`. Qu'est-ce qui est **dans** le chart (la surcouche), et qu'est-ce qui n'y est pas (NetworkPolicies, ServiceAccounts) ?
 
 ---
 
-## Exercice 1 — Analyser le chart tel qu'il part en production (≈ 15 min)
+## Exercice 1 — Analyser le chart tel qu'il part en production
 
 Le chart contient des templates, pas des manifests. Ce qui arrive dans le cluster, c'est le **rendu** produit par `helm template` avec les valeurs d'un environnement : c'est lui qu'il faut juger.
 
 ### Étape 1 — Rendre le chart et mesurer son score Kubesec
 
-Rends le chart d'origine dans un fichier, puis liste les objets qu'il contient :
+▶️ **À faire :** produis le rendu du chart d'origine dans un fichier, puis liste les objets qu'il contient :
 
 **Windows (PowerShell)**
 
@@ -85,6 +82,18 @@ Rends le chart d'origine dans un fichier, puis liste les objets qu'il contient :
 # Rendre le chart d'origine et l'enregistrer (UTF-8)
 helm template campus securite/origine/campus-chart -n campus --set ingress.enabled=false | Enregistrer securite/module4/rendu-avant.yaml
 ```
+
+<details>
+<summary>🔧 Ce que fait <code>Enregistrer</code></summary>
+
+`Enregistrer` n'existe qu'en PowerShell : elle écrit ce qu'elle reçoit dans le fichier, en UTF-8 sans BOM (une redirection `>` de Windows PowerShell 5.1 écrit de l'UTF-16 ou ajoute un BOM, que les scanners lisent mal). En Bash, c'est une simple redirection :
+
+```bash
+# Écrire la sortie de helm template dans le fichier (UTF-8 par défaut sous Linux et macOS)
+helm template campus securite/origine/campus-chart -n campus --set ingress.enabled=false > securite/module4/rendu-avant.yaml
+```
+
+</details>
 
 **Linux / macOS (Bash)**
 
@@ -100,12 +109,13 @@ kubectl apply --dry-run=client -f securite/module4/rendu-avant.yaml
 
 **Résultat attendu :** 3 Deployments, 3 Services, 1 ConfigMap, 1 Secret, et **aucun** NetworkPolicy ni ServiceAccount.
 
-Ouvre `securite/module4/rendu-avant.yaml` et cherche `POSTGRES_PASSWORD`.
+▶️ **À faire :** ouvre `securite/module4/rendu-avant.yaml` et cherche `POSTGRES_PASSWORD`.
 
-> **❓ À toi de répondre**
-> Le mot de passe `campus_secure_password` y est en clair. D'où vient-il ? Cite trois endroits où il se retrouve copié sans que personne ne le décide.
+> **🎭 Dans la peau de l'attaquant** — le mot de passe `campus_secure_password` est là, en clair. D'où vient-il ? Cite trois endroits où tu pourrais le trouver copié sans que personne ne l'ait décidé.
 
-Ouvre `securite/module4/requetes/kubesec-scores.jq` et `kubesec-detail.jq`, puis scanne le rendu avec Kubesec :
+▶️ **À faire :** ouvre `securite/module4/requetes/kubesec-scores.jq` et `kubesec-detail.jq`, puis scanne le rendu avec Kubesec :
+
+> **🔮 Ton pari** — ce chart d'origine, sans aucun durcissement : son score Kubesec sera-t-il négatif, nul ou positif ?
 
 ```bash
 # Score Kubesec de chaque Deployment
@@ -116,8 +126,7 @@ kubesec scan securite/module4/rendu-avant.yaml | jq -r --arg objet Deployment/ca
 
 **Résultat attendu :** `4` pour les 3 Deployments. Les 4 points viennent uniquement des `requests` et `limits` ; les conseils citent `ServiceAccountName`, `RunAsNonRoot`, `ReadOnlyRootFilesystem`, `CapDropAll`…
 
-> **❓ À toi de répondre**
-> Un score de 4 « passe » le seuil classique (score ≥ 1). Le backend est-il sûr ? Qu'est-ce que Kubesec pénalise réellement ?
+> **⭐ 🪤 Question piège** — un score de 4 « passe » le seuil classique (score ≥ 1). Le backend est-il sûr ? Qu'est-ce que Kubesec pénalise réellement ?
 
 <details>
 <summary><strong>💡 Indice : ce que mesure un score Kubesec</strong></summary>
@@ -128,7 +137,7 @@ Kubesec pénalise les réglages **activement dangereux** (`privileged`, `hostPID
 
 ### Étape 2 — Auditer le rendu avec Checkov
 
-Ouvre `securite/module4/requetes/resume-checkov.jq`, puis analyse le rendu :
+▶️ **À faire :** ouvre `securite/module4/requetes/resume-checkov.jq`, puis analyse le rendu avec Checkov :
 
 ```bash
 # Totaux, puis nombre d'échecs par règle Checkov
@@ -148,7 +157,9 @@ checkov -f securite/module4/rendu-avant.yaml --framework kubernetes -o json --qu
 | Image non épinglée par digest, `pullPolicy` | `CKV_K8S_43`, `CKV_K8S_15` |
 | Namespace absent du rendu | `CKV_K8S_21` |
 
-Cherche ensuite le mot de passe avec le scanner de secrets de Checkov, puis analyse le dépôt GitOps (`campus-gitops/`, déployé par Argo CD) :
+▶️ **À faire :** cherche ensuite le mot de passe avec le scanner de secrets de Checkov, puis analyse le dépôt GitOps (`campus-gitops/`, déployé par Argo CD) :
+
+> **🔮 Ton pari** — le scanner de secrets va-t-il trouver `campus_secure_password` dans le chart ?
 
 ```bash
 # Scanner de secrets sur le chart d'origine
@@ -161,19 +172,20 @@ checkov -f securite/module4/rendu-gitops.yaml --framework kubernetes -o json --q
 
 **Résultats attendus :** le scanner de secrets ne trouve **rien** (`campus_secure_password` est à faible entropie, sans motif connu) ; le rendu GitOps a `Failed checks: 17` environ, et sa `Route` OpenShift n'est **pas analysée** : Checkov ignore, sans le dire, les types qu'il ne connaît pas.
 
-> **❓ À toi de répondre**
-> 1. Pourquoi scanner le rendu plutôt que les templates ?
-> 2. Quel objet du dépôt GitOps a échappé à l'analyse, et quel risque cela fait-il courir à une chaîne qui affiche « 0 échec » ?
+> **⭐ ⚖️ Tu tranches** — pourquoi scanner le rendu plutôt que les templates ?
+> A) Le rendu est ce qui arrive vraiment dans le cluster, avec les valeurs de l'environnement · B) les scanners ne lisent pas les templates Go · C) c'est plus rapide
+>
+> **⭐ 🕵️ Enquête** — quel objet du dépôt GitOps a échappé à l'analyse, et quel risque cela fait-il courir à une chaîne qui affiche « 0 échec » ?
 
 ---
 
-## Exercice 2 — Faire entrer le durcissement dans le chart (≈ 25 min)
+## Exercice 2 — Faire entrer le durcissement dans le chart
 
 Un durcissement appliqué à la main (`kubectl apply`) n'existe ni pour le scanner, ni pour le prochain déploiement. Tu ne refais pas l'atelier 08 : tu le **mesures**, tu le fais entrer dans le chart, et tu corriges seulement ce qui reste.
 
 ### Étape 1 — Rescanner la surcouche durcie
 
-Rends ta copie du chart avec la surcouche et un mot de passe **factice** (le rendu sert à l'analyse, pas au déploiement) :
+▶️ **À faire :** produis le rendu de ta copie du chart, avec la surcouche et un mot de passe **factice** (le rendu sert à l'analyse, pas au déploiement) :
 
 **Windows (PowerShell)**
 
@@ -189,7 +201,7 @@ helm template campus campus-chart -n campus -f campus-chart/values-securise.yaml
 helm template campus campus-chart -n campus -f campus-chart/values-securise.yaml --set database.credentials.password=FACTICE-analyse > securite/module4/rendu-surcouche.yaml
 ```
 
-Passe les deux scanners :
+▶️ **À faire :** passe ce rendu aux deux scanners :
 
 ```bash
 # Kubesec : score de chaque Deployment
@@ -210,14 +222,16 @@ checkov -f securite/module4/rendu-surcouche.yaml --framework kubernetes -o json 
 
 Et `campus-chart/values.yaml` contient **toujours** `password: campus_secure_password`.
 
-> **❓ À toi de répondre**
-> 1. Kubesec donne 14, 12, 12. Pourquoi Checkov trouve-t-il encore des écarts ?
-> 2. Pourquoi les NetworkPolicies de l'atelier 08 sont-elles invisibles pour le scanner ? Que deviendraient-elles si le namespace était recréé par un autre outil ?
-> 3. Parmi les écarts restants, lequel est un vrai risque, lequel une exception légitime ?
+> **🕵️ Enquête** — Kubesec donne 14, 12, 12. Pourquoi Checkov trouve-t-il encore des écarts ?
+>
+> **⭐ 💥 Et si… le namespace était recréé par un autre outil ?** Pourquoi les NetworkPolicies de l'atelier 08 sont-elles invisibles pour le scanner, et que deviendraient-elles ?
+>
+> **⭐ ⚖️ Tu tranches** — parmi les écarts restants, lequel est un vrai risque, lequel une exception légitime ?
+> A) `CKV2_K8S_6` est un vrai risque, `CKV_K8S_40` une exception · B) l'inverse · C) ce sont tous des exceptions
 
 ### Étape 2 — Corriger les écarts restants
 
-Tu modifies ta copie du chart (`campus-chart/`) dans VS Code. La release `campus` déployée reste la version d'origine : l'atelier 11 en a besoin.
+▶️ **À faire :** apporte, dans VS Code, les sept corrections suivantes à ta copie du chart (`campus-chart/`). La release `campus` déployée reste la version d'origine : l'atelier 11 en a besoin.
 
 **1. Plus de mot de passe dans `values.yaml`.**
 - Dans `campus-chart/values.yaml`, remplace `password: campus_secure_password` par `password: ""`.
@@ -240,8 +254,7 @@ Dans ces deux nouveaux templates, supprime toutes les lignes `  namespace: campu
 
 **3. Prometheus doit pouvoir collecter le backend.** À l'atelier 10, Prometheus viendra du namespace `monitoring` lire `/actuator/prometheus`. Colle le contenu de `securite/module4/extraits/netpol-monitoring.yaml` à la fin de `campus-chart/templates/networkpolicy.yaml`.
 
-> **❓ À toi de répondre**
-> Cette règle ouvre le backend à **tous** les pods de `monitoring`. Comment la restreindre aux seuls pods Prometheus ? (Rappelle-toi la règle du ET / OU.)
+> **🎭 Dans la peau de l'attaquant** — tu contrôles un pod quelconque de `monitoring` : cette règle t'ouvre le backend. Comment la restreindre aux seuls pods Prometheus ? (Rappelle-toi la règle du ET / OU.)
 
 **4. Les sondes manquantes.** Colle `extraits/sonde-frontend.yaml` dans `templates/frontend.yaml`, et `extraits/sondes-postgres.yaml` dans `templates/postgres.yaml`, juste après le bloc `securityContext` du conteneur (après la ligne `{{- end }}` indentée de 10 espaces).
 
@@ -262,19 +275,18 @@ Dans ces deux nouveaux templates, supprime toutes les lignes `  namespace: campu
   MANAGEMENT_ENDPOINT_HEALTH_SHOWDETAILS: "never"
 ```
 
-> **❓ À toi de répondre**
-> Pour chacune des 7 corrections, quel risque évite-t-elle ?
+> **🎭 Dans la peau de l'attaquant** — pour chacune des 7 corrections, quel risque t'enlève-t-elle ?
 
 ### Étape 3 — Valider le chart corrigé et rescanner
 
-Vérifie d'abord que le chart refuse de se rendre **sans** mot de passe :
+▶️ **À faire :** vérifie d'abord que le chart refuse de se rendre **sans** mot de passe :
 
 ```bash
 # Rendu sans mot de passe (attendu : erreur « est obligatoire »)
 helm template campus campus-chart -n campus -f campus-chart/values-securise.yaml
 ```
 
-Rends-le avec un mot de passe factice, puis fais-le valider par l'API server sans rien créer :
+▶️ **À faire :** produis le rendu avec un mot de passe factice, puis fais-le valider par l'API server sans rien créer :
 
 **Windows (PowerShell)**
 
@@ -303,12 +315,12 @@ kubesec scan securite/module4/rendu-apres.yaml | jq -r -f securite/module4/reque
 
 **Résultat attendu :** `0 chart(s) failed`, 3 ServiceAccounts et 7 NetworkPolicies en plus des 8 objets d'origine, sans erreur ; Kubesec `14`, `12`, `12`. Le seuil de la chaîne sera donc **score ≥ 10 par Deployment** : il refuse le chart d'origine et accepte le chart durci.
 
-Ouvre `securite/module4/.checkov.yaml` : il liste les exceptions acceptées, chacune justifiée.
+▶️ **À faire :** ouvre `securite/module4/.checkov.yaml` : il liste les exceptions acceptées, chacune justifiée.
 
-> **❓ À toi de répondre**
-> Quelle différence entre `.checkov.yaml` et l'annotation `checkov.io/skip1` ? Dans quel cas utilises-tu l'un ou l'autre ?
+> **⭐ ⚖️ Tu tranches** — quelle différence entre `.checkov.yaml` et l'annotation `checkov.io/skip1` ? Dans quel cas utilises-tu l'un ou l'autre ?
+> A) `.checkov.yaml` vaut pour tout le périmètre scanné, l'annotation pour une seule ressource · B) l'inverse · C) aucune : deux syntaxes de la même chose
 
-Repasse Checkov avec ces exceptions, sur le chart corrigé puis sur le chart d'origine :
+▶️ **À faire :** repasse Checkov avec ces exceptions, sur le chart corrigé puis sur le chart d'origine :
 
 **Windows (PowerShell)**
 
@@ -339,16 +351,15 @@ checkov --config-file securite/module4/.checkov.yaml -f securite/module4/rendu-a
 
 ---
 
-## Exercice 3 — Analyser l'infrastructure as code Terraform (≈ 25 min)
+## Exercice 3 — Analyser l'infrastructure as code Terraform
 
 Le cluster tourne sur des instances AWS décrites en Terraform. Un groupe de sécurité ouvert ou un disque non chiffré annule le durcissement de Kubernetes : l'attaquant passe par en dessous. tfsec et Checkov analysent le code **avant** `terraform apply` : rien n'est créé dans AWS.
 
 ### Étape 1 — Inspecter le Terraform vulnérable
 
-Ouvre `securite/module4/terraform/main.tf` (**volontairement non sécurisé**).
+▶️ **À faire :** ouvre `securite/module4/terraform/main.tf` (**volontairement non sécurisé**).
 
-> **❓ À toi de répondre**
-> Repère les 5 ressources et, pour chacune, l'erreur qui t'inquiète le plus. Tu compareras avec les rapports.
+> **🕵️ Enquête** — repère les 5 ressources et, pour chacune, l'erreur qui t'inquiète le plus. Tu compareras avec les rapports.
 
 ### Étape 2 — Scanner avec tfsec et Checkov, puis ajouter une politique maison
 
@@ -361,8 +372,7 @@ checkov -d securite/module4/terraform --framework terraform -o json --quiet | jq
 
 **Résultats attendus :** tfsec, `24 potential problem(s) detected`, dont 3 **CRITICAL** et 11 **HIGH** ; Checkov, `Failed checks: 31` environ.
 
-> **❓ À toi de répondre**
-> Quel lien entre `http_tokens = "optional"` et un pod compromis dans `campus-backend` ?
+> **⭐ 🎭 Dans la peau de l'attaquant** — tu as un shell dans un pod `campus-backend`. Quel lien entre `http_tokens = "optional"` et ce que tu peux faire ensuite ?
 
 <details>
 <summary><strong>💡 Indice : IMDSv1 vu depuis un pod</strong></summary>
@@ -371,12 +381,13 @@ Le service de métadonnées EC2 répond sur `http://169.254.169.254/`. Qui le jo
 
 </details>
 
-Aucun des deux rapports ne signale `password = "campus_secure_password"`. Ouvre `securite/module4/politiques/rds-sans-mot-de-passe.yaml`.
+Aucun des deux rapports ne signale `password = "campus_secure_password"`.
 
-> **❓ À toi de répondre**
-> Que vérifie cette politique, et sur quel type de ressource ?
+▶️ **À faire :** ouvre `securite/module4/politiques/rds-sans-mot-de-passe.yaml`.
 
-Lance-la :
+> **⭐ 🕵️ Enquête** — que vérifie cette politique, et sur quel type de ressource ?
+
+▶️ **À faire :** lance cette politique maison :
 
 ```bash
 # Politique maison CKV2_CAMPUS_1 (attendu : FAILED sur aws_db_instance.campus_db)
@@ -385,18 +396,18 @@ checkov -d securite/module4/terraform --framework terraform --external-checks-di
 
 ### Étape 3 — Inspecter la version corrigée et rescanner
 
-Compare les deux versions (lignes `+` = ajoutées, `-` = retirées) :
+▶️ **À faire :** compare les deux versions (lignes `+` = ajoutées, `-` = retirées) :
 
 ```bash
 # Ce que la version corrigée change
 git diff --no-index securite/module4/terraform/main.tf securite/module4/terraform-corrige/main.tf
 ```
 
-> **❓ À toi de répondre**
+> **🕵️ Enquête** — lis le diff ligne à ligne :
 > 1. Pour chaque ressource, quelle correction ferme quelle faille ?
 > 2. Les deux commentaires `#tfsec:ignore` sont-ils acceptables ? Qui devrait les relire ?
 
-Rescanne avec le seuil bloquant (`--minimum-severity HIGH` : code d'erreur s'il reste un HIGH ou un CRITICAL) :
+▶️ **À faire :** rescanne avec le seuil bloquant (`--minimum-severity HIGH` : code d'erreur s'il reste un HIGH ou un CRITICAL) :
 
 **Windows (PowerShell)**
 
@@ -423,10 +434,10 @@ checkov -d securite/module4/terraform-corrige --framework terraform --external-c
 
 **Résultat attendu :** `code 0` pour la version corrigée, `code 1` pour l'origine, puis `Passed checks: 1, Failed checks: 0`.
 
-> **❓ À toi de répondre**
-> Pourquoi le seuil bloquant est-il « HIGH et CRITICAL », et pas « toute alerte » ?
+> **⭐ ⚖️ Tu tranches** — pourquoi le seuil bloquant est-il « HIGH et CRITICAL », et pas « toute alerte » ?
+> A) Les LOW ne sont jamais de vrais risques · B) bloquer sur tout rend la chaîne rouge en permanence, et on finit par la contourner · C) tfsec ne sait pas bloquer sur LOW
 
-> **💡 tfsec est en fin de vie** : ses règles sont reprises dans `trivy config`, que tu utiliseras dans le pipeline de l'atelier 11.
+> **💡 tfsec est en fin de vie** : ses règles sont reprises dans `trivy config`, que tu pourras utiliser dans le pipeline de l'atelier fil rouge du Module 4.
 
 ---
 
@@ -447,7 +458,7 @@ checkov -d securite/module4/terraform-corrige --framework terraform --external-c
 
 ## Et après ?
 
-L'atelier 10 attaque la version d'origine encore déployée, et te fait tout observer (logs, audit, métriques). Ton chart corrigé et `securite/module4/` serviront à l'atelier 11.
+L'atelier 10 attaque la version d'origine encore déployée, et te fait tout observer (logs, audit, métriques). Ton chart corrigé et `securite/module4/` serviront à l'atelier 11 et à l'atelier fil rouge du Module 4.
 
 <details>
 <summary><strong>Nettoyage complet (si tu t'arrêtes ici)</strong></summary>

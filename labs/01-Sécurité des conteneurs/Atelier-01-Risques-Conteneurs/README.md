@@ -1,8 +1,6 @@
 # Atelier 01 — Analyser les risques d'une architecture conteneurisée
 
-> **Module 1** · **Objectifs 1 et 2** · **Jour 1** · **≈ 45 min** · 🎯 **Atelier fil rouge du Module 1**
-
-**À la fin, tu sauras :**
+**Objectifs pédagogiques**
 
 - montrer qu'un conteneur n'est pas une machine virtuelle ;
 - inventorier la surface d'attaque d'une image et d'une pile Docker Compose ;
@@ -18,7 +16,9 @@
 
 ---
 
-## Étape 0 — Préparer l'environnement (≈ 10 min)
+## Étape 0 — Préparer l'environnement
+
+▶️ **À faire :** prépare ton poste et ta copie de l'application, en quatre temps :
 
 1. Démarre **Docker Desktop** et attends l'état « Engine running ».
 2. Ouvre un terminal et place-toi à la racine de ton clone du dépôt de formation (`formation`, atelier 00, étape 7.2).
@@ -80,11 +80,11 @@ docker rmi campus-backend:1.0.0
 
 ---
 
-## Exercice 1 — Démarrer la pile et constater qu'un conteneur n'est pas une VM (≈ 10 min)
+## Exercice 1 — Démarrer la pile et constater qu'un conteneur n'est pas une VM
 
 ### Étape 1 — Démarrer la pile d'origine
 
-Place-toi dans ta copie de l'application, puis démarre la pile telle que l'équipe la livre :
+▶️ **À faire :** place-toi dans ta copie de l'application, puis démarre la pile telle que l'équipe la livre :
 
 ```bash
 # Aller dans ta copie de l'application
@@ -93,9 +93,9 @@ cd ~/campus-app
 docker compose -f docker-compose.local.yml up -d --build
 ```
 
-Le build Maven prend quelques minutes. **Pendant ce temps**, ouvre dans VS Code `docker-compose.local.yml` et `backend/Dockerfile`, et note tout ce qui te choque.
+▶️ **À faire :** profite du build Maven, qui prend quelques minutes : ouvre dans VS Code `docker-compose.local.yml` et `backend/Dockerfile`, et note tout ce qui te choque.
 
-Quand la commande rend la main, vérifie les services et interroge l'API :
+▶️ **À faire :** quand la commande rend la main, vérifie que les services tournent et que l'API répond :
 
 **Windows (PowerShell)**
 
@@ -117,7 +117,7 @@ curl -s http://localhost:8081/api/departments | jq '.[0]'
 
 **Résultat attendu :** 5 services `running`, puis un département au format JSON. Si l'API ne répond pas encore, attends 30 secondes : Spring Boot démarre.
 
-Donne à l'image backend un nom stable, utilisé par tous les ateliers du module :
+▶️ **À faire :** donne à l'image backend un nom stable, utilisé par tous les ateliers du module :
 
 ```bash
 # Donner à l'image backend un nom stable
@@ -126,9 +126,9 @@ docker tag campus-app-campus-backend:latest campus-backend:1.0.0
 docker images campus-backend
 ```
 
-> **❓ À toi de répondre**
-> 1. Qu'as-tu noté de choquant dans le compose et le Dockerfile ? Garde ta liste pour les étapes suivantes.
-> 2. Pourquoi un nom stable (`campus-backend:1.0.0`) plutôt que le nom généré par Compose ?
+> **⭐ 🕵️ Enquête** — qu'as-tu noté de choquant dans le compose et le Dockerfile ? Garde ta liste pour les étapes suivantes.
+>
+> **💥 Et si… ton dossier s'appelait autrement ?** Pourquoi un nom stable (`campus-backend:1.0.0`) plutôt que le nom généré par Compose ?
 
 <details>
 <summary><strong>💡 Indice : <code>docker tag</code> échoue</strong></summary>
@@ -141,7 +141,9 @@ Compose nomme l'image `<dossier>-<service>`. Si ton dossier ne s'appelle pas `ca
 
 Une VM a son propre noyau. Un conteneur est un **processus** de la machine qui exécute Docker, et il partage son noyau. Avec Docker Desktop, cette machine est une petite VM Linux cachée.
 
-Affiche le noyau vu par deux conteneurs différents, puis cherche le processus Java depuis cette machine hôte :
+▶️ **À faire :** affiche le noyau vu par deux conteneurs différents, puis cherche le processus Java depuis cette machine hôte :
+
+> **🔮 Ton pari** — Alpine d'un côté, le backend Ubuntu de l'autre : même version de noyau, ou deux versions différentes ?
 
 ```bash
 # Noyau vu par un conteneur Alpine
@@ -154,12 +156,10 @@ docker run --rm --pid host alpine:3.20 ps -o user,pid,args
 
 **Résultat attendu :** le même noyau deux fois. Dans la liste des processus, repère la ligne `java -jar /app/app.jar` et la colonne `USER`.
 
-> **❓ À toi de répondre**
-> 1. Que t'apprennent ces commandes ?
->    - A) Chaque conteneur a son propre noyau, et son processus est invisible depuis l'hôte
->    - B) Même noyau, et le processus Java apparaît sur l'hôte, exécuté par `root`
->    - C) Même noyau, mais le processus apparaît sous un utilisateur ordinaire
-> 2. Une faille du noyau est exploitée depuis un conteneur : qui est touché ? Et dans une VM ?
+> **⭐ ⚖️ Tu tranches** — que t'apprennent ces commandes ?
+> A) Chaque conteneur a son propre noyau, et son processus est invisible depuis l'hôte · B) Même noyau, et le processus Java apparaît sur l'hôte, exécuté par `root` · C) Même noyau, mais le processus apparaît sous un utilisateur ordinaire
+>
+> **⭐ 💥 Et si… une faille du noyau était exploitée depuis un conteneur ?** Qui est touché ? Et dans une VM ?
 
 <details>
 <summary><strong>💡 Indice : lire la liste des processus</strong></summary>
@@ -170,11 +170,11 @@ docker run --rm --pid host alpine:3.20 ps -o user,pid,args
 
 ---
 
-## Exercice 2 — Cartographier la surface d'attaque (≈ 12 min)
+## Exercice 2 — Cartographier la surface d'attaque
 
 ### Étape 1 — Inventorier ce que l'attaquant trouve dans le backend
 
-Lance ces commandes **dans le conteneur** backend : utilisateur, outils présents, distribution, taille et couches de l'image.
+▶️ **À faire :** lance ces commandes **dans le conteneur** backend : utilisateur, outils présents, distribution, taille et couches de l'image.
 
 ```bash
 # Utilisateur du processus backend
@@ -189,9 +189,9 @@ docker images campus-backend:1.0.0 --format 'Taille : {{.Size}}'
 docker history campus-backend:1.0.0 --format '{{.Size}}\t{{.CreatedBy}}'
 ```
 
-> **❓ À toi de répondre**
-> 1. Qu'est-ce qui sert l'application, et qu'est-ce qui sert l'attaquant ?
-> 2. Dans `docker history`, quelles couches viennent de l'image de base, et lesquelles du Dockerfile ?
+> **⭐ 🎭 Dans la peau de l'attaquant** — dans cet inventaire, qu'est-ce qui sert l'application, et qu'est-ce qui te sert, à toi ?
+>
+> **🕵️ Enquête** — dans `docker history`, quelles couches viennent de l'image de base, et lesquelles du Dockerfile ?
 
 <details>
 <summary><strong>💡 Indice : de quoi l'application a-t-elle besoin ?</strong></summary>
@@ -202,7 +202,7 @@ Relis la ligne `ENTRYPOINT` de `backend/Dockerfile`. Tout outil qui n'y sert pas
 
 ### Étape 2 — Cartographier l'exposition réseau et les secrets
 
-Liste les ports publiés, les images et mots de passe du compose, les variables du backend, puis ce que révèle l'Actuator :
+▶️ **À faire :** liste les ports publiés, les images et mots de passe du compose, les variables du backend, puis ce que révèle l'Actuator :
 
 **Windows (PowerShell)**
 
@@ -234,7 +234,9 @@ curl -s http://localhost:8081/actuator/health | jq
 curl -s http://localhost:8081/actuator/info | jq
 ```
 
-Connecte-toi maintenant à la base **comme le ferait n'importe qui sur ton réseau**, avec le mot de passe lu dans le compose :
+▶️ **À faire :** connecte-toi maintenant à la base **comme le ferait n'importe qui sur ton réseau**, avec le mot de passe lu dans le compose :
+
+> **⭐ 🔮 Ton pari** — connexion refusée, ou tables affichées ? Et si elles s'affichent, combien ?
 
 ```bash
 # Se connecter à PostgreSQL par le port publié et lister les tables
@@ -245,9 +247,9 @@ docker run --rm --add-host=host.docker.internal:host-gateway postgres:16-alpine 
 
 > **⚠️ Ports publiés sur `0.0.0.0`.** Docker publie ces ports sur **toutes les interfaces de ton poste** : un voisin sur le même Wi-Fi peut joindre PostgreSQL, pgAdmin et Prometheus. Sur un serveur Linux, Docker contourne même le pare-feu `ufw`.
 
-> **❓ À toi de répondre**
-> 1. Combien de « portes » as-tu trouvées, sans rien exploiter ?
-> 2. Pourquoi `/actuator/health` intéresse-t-il un attaquant ?
+> **⭐ 🕵️ Enquête** — combien de « portes » as-tu trouvées dans ces sorties, sans rien exploiter ?
+>
+> **🎭 Dans la peau de l'attaquant** — pourquoi `/actuator/health` t'intéresse-t-il ?
 
 <details>
 <summary><strong>💡 Indice : compter les « portes »</strong></summary>
@@ -258,7 +260,7 @@ Une porte : un port publié sur `0.0.0.0`, un mot de passe lisible, un endpoint 
 
 ---
 
-## Exercice 3 — Rédiger la liste des risques (≈ 13 min)
+## Exercice 3 — Rédiger la liste des risques
 
 ### Étape 1 — Rattacher les risques au CIS Docker Benchmark
 
@@ -280,10 +282,11 @@ Le **CIS Docker Benchmark** est le référentiel public de configuration sécuri
 | 5.25 | Empêcher l'acquisition de privilèges (`no-new-privileges`) |
 | 5.31 | Ne pas monter le socket Docker dans un conteneur |
 
-> **❓ À toi de répondre**
-> Lesquelles portent sur l'**image**, et lesquelles sur l'**exécution** ?
+> **🕵️ Enquête** — dans ce tableau, lesquelles portent sur l'**image**, et lesquelles sur l'**exécution** ?
 
 ### Étape 2 — Rédiger `RISQUES.md`
+
+▶️ **À faire :** rédige ta liste de risques argumentée, en trois temps :
 
 1. Dans VS Code, crée le fichier `securite/RISQUES.md` (dans `~/campus-app`).
 2. Colle ce gabarit. Les risques R1 et R2 sont déjà rédigés pour te montrer le niveau de détail attendu :
@@ -318,9 +321,9 @@ Périmètre : docker-compose.local.yml, backend/Dockerfile, frontend/Dockerfile
 
 > **💡** Ce fichier te suit jusqu'au plan de durcissement final (Module 5). Soigne la colonne « Preuve ».
 
-> **❓ À toi de répondre**
-> 1. Quels sont tes 3 risques prioritaires ? Justifie par « facilité d'exploitation × impact ».
-> 2. Quel risque ne pourra **pas** être corrigé au niveau de Docker, mais dans Kubernetes ?
+> **⭐ 🎭 Dans la peau de l'attaquant** — par quels 3 risques commencerais-tu ? Ce sont tes priorités : justifie par « facilité d'exploitation × impact ».
+>
+> **⭐ 🕵️ Enquête** — quel risque de ta liste ne pourra **pas** être corrigé au niveau de Docker, mais dans Kubernetes ?
 
 <details>
 <summary><strong>💡 Indice : je bloque à 5 ou 6 risques</strong></summary>
@@ -337,6 +340,19 @@ Reprends chaque ligne du tableau CIS : as-tu une preuve qu'elle n'est pas respec
 - Tout ce qui est dans l'image sert l'attaquant : shell, gestionnaire de paquets, outils réseau.
 - Un port publié sur `0.0.0.0` est joignable depuis tout le réseau.
 - Les mots de passe d'un compose se lisent avec `docker inspect`.
+
+## 🧠 Quiz de fin de module 1
+
+1. Le conteneur Alpine et le backend Ubuntu affichent la même version avec `uname -r`. Pourquoi ?
+   A) Les deux images embarquent la même version du noyau · B) Les conteneurs partagent le noyau de l'hôte Docker · C) Docker émule un noyau commun à tous les conteneurs
+2. `docker exec campus-backend-local id` renvoie `uid=0(root)`. D'où cela vient-il ?
+   A) `backend/Dockerfile` ne contient aucune instruction `USER` · B) `docker exec` ouvre toujours une session en root · C) Le compose lance le backend avec `privileged: true`
+3. Quelle commande t'a montré le mot de passe de la base, passé au backend par le compose ?
+   A) `docker ps` · B) `docker inspect campus-backend-local --format '{{json .Config.Env}}'` · C) `docker history campus-backend:1.0.0`
+4. `docker ps` affiche `0.0.0.0:5432->5432/tcp` pour PostgreSQL. Qui peut tenter de s'y connecter ?
+   A) Seulement les autres conteneurs de la pile · B) Seulement ton propre poste, par `localhost` · C) Toute machine qui joint ton poste sur le réseau
+5. Le backend contient `bash`, `apt` et `dpkg`, alors que son `ENTRYPOINT` ne lance que `java -jar /app/app.jar`. À quelle recommandation CIS Docker rattaches-tu ce risque ?
+   A) 4.3 — Ne pas installer de paquets inutiles · B) 5.12 — Système de fichiers racine en lecture seule · C) 4.6 — Ajouter une instruction `HEALTHCHECK`
 
 ## Critères de validation
 

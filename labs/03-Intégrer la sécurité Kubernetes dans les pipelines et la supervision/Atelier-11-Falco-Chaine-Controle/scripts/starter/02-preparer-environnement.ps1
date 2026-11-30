@@ -3,7 +3,7 @@
 # Recrée l'état de fin de l'atelier 10, sans supposer qu'il a été fait :
 #   - copie fraîche de campus-app dans $HOME\campus-app (ton travail est sauvegardé),
 #     avec le chart durci (ateliers 08-09) et securite\module4 (outils, valeurs,
-#     manifests, Terraform, pipeline naïf et gabarit de l'exercice 4) ;
+#     manifests, Terraform) ;
 #   - contraintes Gatekeeper et Falco d'un passage précédent retirés ;
 #   - campus-app d'ORIGINE dans campus ; Loki, kube-prometheus-stack, event-exporter,
 #     ServiceMonitor et règles d'alerte installés ou mis à jour ;
@@ -31,7 +31,12 @@ Copy-Contenu (Join-Path $Fichiers 'module4') securite\module4
 Write-Etape "Contrôles d'admission et Falco d'un passage précédent retirés"
 Get-Job -Name 'pf-*', 'campus-pf' -ErrorAction SilentlyContinue | Remove-Job -Force
 kubectl get crd constrainttemplates.templates.gatekeeper.sh *> $null
-if ($LASTEXITCODE -eq 0) { kubectl delete constraints --all *> $null }
+# Les templates aussi : leur suppression emporte les contraintes, même quand le cache de kubectl
+# ne connaît pas encore la catégorie « constraints » (types recréés par un passage précédent)
+if ($LASTEXITCODE -eq 0) {
+  kubectl delete constraints --all *> $null
+  kubectl delete constrainttemplate k8scampusimagetag k8scampusresources k8scampusnoprivileged --ignore-not-found *> $null
+}
 helm status falco -n falco *> $null
 if ($LASTEXITCODE -eq 0) { helm uninstall falco -n falco }
 kubectl delete ns falco --ignore-not-found --wait=true

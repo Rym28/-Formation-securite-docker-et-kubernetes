@@ -1,8 +1,6 @@
 # Atelier 13 — Mettre à jour et gérer les vulnérabilités
 
-> **Module 5** · **Objectifs 2 et 4** · **Jour 3** · **≈ 50 min, dont 8 min facultatives**
-
-**À la fin, tu sauras :**
+**Objectifs pédagogiques**
 
 - inventorier les images réellement exécutées, au digest près, puis les scanner et prioriser leurs CVE ;
 - mettre à jour un composant sans coupure et revenir en arrière après une mise à jour ratée ;
@@ -17,7 +15,7 @@
 
 ---
 
-## Étape 0 — Préparer l'environnement (≈ 5 min)
+## Étape 0 — Préparer l'environnement
 
 Le starter recrée l'état de fin d'atelier 12 : campus durci, 3 backend et 3 frontend répartis, 2 PDB, 6 NetworkPolicies. Il installe aussi **Trivy 0.76.2**.
 
@@ -53,26 +51,41 @@ source scripts/starter/env.sh
 
 **Résultat attendu :** `backend prêts : 3/3 ; frontend prêts : 3/3 ; PDB : 2 ; NetworkPolicies : 6 ; nœuds cordonnés : 0`, puis `==> Environnement prêt pour l'atelier 13`.
 
-Ouvre l'accès à l'application, que les exercices 1 et 2 utilisent :
+▶️ **À faire :** ouvre l'accès à l'application, que les exercices 1 et 2 utilisent :
 
 ```bash
 # Port-forward vers le frontend (http://localhost:8080)
 campus_pf
 ```
 
-Pendant le déploiement, ouvre dans **VS Code** les deux fichiers de l'atelier :
+<details>
+<summary>🔧 Ce que fait <code>campus_pf</code></summary>
+
+```bash
+# Arrêter un éventuel ancien port-forward vers le frontend
+pkill -f "port-forward svc/campus-frontend"
+# Tunnel localhost:8080 vers le Service campus-frontend, en arrière-plan
+kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
+# Tester le portail puis l'API à travers le tunnel (codes HTTP)
+curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
+curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departments
+```
+
+</details>
+
+▶️ **À faire :** pendant le déploiement, ouvre dans **VS Code** les deux fichiers de l'atelier :
 
 - `labs/_commun/module5.ps1` (ou `module5.sh`) : les **outils** de l'atelier ;
 - `~/campus-app/securite/module5/` : la fiche `PRIORISATION-CVE.md` et l'ouverture réseau `netpol-sonde.yaml`.
 
-> **❓ À toi de répondre** (avant de commencer)
+> **🕵️ Enquête** — lis les outils avant de t'en servir.
 > 1. Dans `module5`, que fait `deployer_campus` ? Quels fichiers de valeurs empile-t-il, et d'où vient le mot de passe ?
 > 2. Que fait `scanner_images`, et où range-t-elle ses résultats ?
 > 3. Que fait `sonde_dispo` ? Par quel chemin réseau passent ses requêtes ?
 
 ---
 
-## Exercice 1 — Inventorier, scanner et prioriser (≈ 15 min)
+## Exercice 1 — Inventorier, scanner et prioriser
 
 ### Étape 1 — Inventorier les images exécutées
 
@@ -81,12 +94,22 @@ Pendant le déploiement, ouvre dans **VS Code** les deux fichiers de l'atelier :
 inventaire_images
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>inventaire_images</code></summary>
+
+```bash
+# Pour chaque conteneur des pods de campus : image demandée (tag)  ->  imageID chargé par le nœud (digest),
+# sans doublons, enregistré dans securite/module5/inventaire.txt
+kubectl get pods -n campus -o jsonpath='{range .items[*]}{range .status.containerStatuses[*]}{.image}{"  ->  "}{.imageID}{"\n"}{end}{end}' | sort -u | tee ~/campus-app/securite/module5/inventaire.txt
+```
+
+</details>
+
 **Résultat attendu :** trois références à **tag** (`regaieg/campus:backend-1.0.0`, `regaieg/campus:frontend-1.0.0`, `postgres:16-alpine`) et, à droite, le **digest** `sha256:…` chargé par le nœud.
 
 > **Rappel de l'atelier 03 :** un tag est mobile, seul le digest est immuable. Avec `imagePullPolicy: IfNotPresent`, deux nœuds peuvent même exécuter deux contenus différents sous le même tag.
 
-> **❓ À toi de répondre**
-> Que se passerait-il au prochain redémarrage du pod PostgreSQL si `postgres:16-alpine` était republié entre-temps avec une nouvelle version mineure ?
+> **⭐ 💥 Et si… `postgres:16-alpine` était republié cette nuit, avec une nouvelle version mineure ?** Que se passerait-il au prochain redémarrage du pod PostgreSQL ?
 
 ### Étape 2 — Scanner et prioriser
 
@@ -96,6 +119,35 @@ scanner_images
 # Les 10 CVE graves corrigeables de l'image la plus touchée, par score CVSS
 top_cve
 ```
+
+<details>
+<summary>🔧 Ce que fait <code>scanner_images</code></summary>
+
+```bash
+# Pour chaque image exécutée dans campus (sans doublons)…
+for img in $(kubectl get pods -n campus -o jsonpath='{range .items[*]}{.spec.containers[*].image}{"\n"}{end}' | sort -u); do
+  # … un rapport JSON par image dans securite/module5/trivy/
+  f=~/campus-app/securite/module5/trivy/$(echo "$img" | tr '/:@' '___').json
+  # … scan des vulnérabilités avec Trivy
+  trivy image --quiet --scanners vuln --format json --output "$f" "$img"
+  # … puis les compteurs CRITICAL et HIGH (la fonction compte aussi les corrigeables), ajoutés à cve-avant.txt
+  jq -r --arg img "$img" '[.Results[]?.Vulnerabilities[]?] | "\($img)  CRITICAL=\(map(select(.Severity=="CRITICAL"))|length)  HIGH=\(map(select(.Severity=="HIGH"))|length)"' "$f"
+done | tee ~/campus-app/securite/module5/cve-avant.txt
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>top_cve</code></summary>
+
+```bash
+# Le plus gros rapport JSON = l'image la plus touchée
+f=$(ls -S ~/campus-app/securite/module5/trivy/*.json | head -1)
+# CVE CRITICAL/HIGH avec une version corrigée (ID, sévérité, CVSS, paquet, installée, corrigée), triées par CVSS, 10 premières
+jq -r '.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL" or .Severity=="HIGH") | select((.FixedVersion // "") != "") | [.VulnerabilityID, .Severity, ((.CVSS.nvd.V3Score // 0)|tostring), .PkgName, .InstalledVersion, .FixedVersion] | @tsv' "$f" | sort -t$'\t' -k3 -rn | head -10 | column -t
+```
+
+</details>
 
 La sévérité seule ne suffit pas pour décider :
 
@@ -108,14 +160,12 @@ La sévérité seule ne suffit pas pour décider :
 
 Un composant **abandonné** n'a plus de correctif : c'est le cas d'ingress-nginx (maintenance arrêtée en mars 2026), que le cluster de la formation a remplacé par Traefik.
 
-Ouvre `~/campus-app/securite/module5/PRIORISATION-CVE.md` dans VS Code et complète ses trois lignes (tu la réutiliseras au plan de l'atelier 14).
+▶️ **À faire :** ouvre `~/campus-app/securite/module5/PRIORISATION-CVE.md` dans VS Code et complète ses trois lignes, une par image (tu la réutiliseras dans le plan de l'atelier fil rouge du Module 5).
 
-> **❓ À toi de répondre**
-> 1. Pourquoi scanner les images **en cours d'exécution**, et pas seulement au build ?
->    - A) Les images se modifient d'elles-mêmes après le déploiement
->    - B) De nouvelles CVE sont publiées chaque jour : une image propre au build devient vulnérable sans qu'un octet change
->    - C) Le scan en production est plus précis
-> 2. Pour chaque image, lequel des quatre critères a pesé le plus dans ta décision ?
+> **⭐ ⚖️ Tu tranches** — pourquoi scanner les images **en cours d'exécution**, et pas seulement au build ?
+> A) Les images se modifient d'elles-mêmes après le déploiement · B) De nouvelles CVE sont publiées chaque jour : une image propre au build devient vulnérable sans qu'un octet change · C) Le scan en production est plus précis
+>
+> **🕵️ Enquête** — relis ta fiche : pour chaque image, lequel des quatre critères a pesé le plus dans ta décision ?
 
 <details>
 <summary><strong>💡 Indice : le scan ne produit rien</strong></summary>
@@ -126,7 +176,7 @@ Vérifie `trivy --version` (`0.76.2`) et l'accès à Internet. Un fichier vide d
 
 ---
 
-## Exercice 2 — Épingler, mettre à jour sans coupure et revenir en arrière (≈ 10 min)
+## Exercice 2 — Épingler, mettre à jour sans coupure et revenir en arrière
 
 ### Étape 1 — Épingler le backend par digest, sans coupure
 
@@ -137,7 +187,21 @@ Les digests vont dans une **troisième surcouche**, `values-digests.yaml`, sans 
 ecrire_digests
 ```
 
-Lance la sonde de disponibilité (elle passe par le frontend, qui ne redémarre pas), puis déploie :
+<details>
+<summary>🔧 Ce que fait <code>ecrire_digests</code></summary>
+
+```bash
+# Digest de l'image exécutée par le backend (sha256:…), lu dans l'imageID de son premier pod
+d=$(kubectl get pods -n campus -l app.kubernetes.io/name=campus-backend -o jsonpath='{.items[0].status.containerStatuses[0].imageID}' | sed 's/.*@//')
+# Écrire la surcouche : le tag du backend complété par son digest
+printf 'backend:\n  image:\n    tag: "backend-1.0.0@%s"\n' "$d" > ~/campus-app/campus-chart/values-digests.yaml
+# Afficher le fichier (avec un argument, PostgreSQL et le frontend y sont épinglés de la même façon)
+cat ~/campus-app/campus-chart/values-digests.yaml
+```
+
+</details>
+
+▶️ **À faire :** lance la sonde de disponibilité, qui interroge l'application en continu (elle passe par le frontend, qui ne redémarre pas), puis déploie :
 
 ```bash
 # Sonde en arrière-plan : 2 requêtes par seconde sur /api/dashboard
@@ -150,15 +214,53 @@ kubectl rollout status deployment/campus-backend -n campus --timeout=240s
 bilan_sonde maj
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>sonde_dispo</code></summary>
+
+```bash
+# En arrière-plan : 1 200 requêtes sur /api/dashboard par le port-forward (2 par seconde, 10 min au plus),
+# un code HTTP par ligne dans securite/module5/dispo-maj.log
+( for i in $(seq 1 1200); do curl -s -o /dev/null -w "%{http_code}\n" --max-time 2 http://localhost:8080/api/dashboard; sleep 0.5; done ) > ~/campus-app/securite/module5/dispo-maj.log &
+# Garder le numéro de processus de la boucle, pour que bilan_sonde puisse l'arrêter
+echo $! > ~/campus-app/securite/module5/dispo-maj.pid
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>deployer_campus</code></summary>
+
+```bash
+# helm upgrade avec les surcouches durcissement et résilience (+ values-digests.yaml s'il existe),
+# le mot de passe lu dans securite/acces/db-password, et les options passées à la fonction (ex. --set …)
+helm upgrade campus ~/campus-app/campus-chart -n campus -f ~/campus-app/campus-chart/values-securise.yaml -f ~/campus-app/campus-chart/values-resilience.yaml -f ~/campus-app/campus-chart/values-digests.yaml --set database.credentials.password="$(cat ~/campus-app/securite/acces/db-password)"
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>bilan_sonde</code></summary>
+
+```bash
+# Arrêter la boucle de la sonde
+kill "$(cat ~/campus-app/securite/module5/dispo-maj.pid)"
+# Compter les réponses par code HTTP (affiché sous la forme « 600 x HTTP 200 »)
+sort ~/campus-app/securite/module5/dispo-maj.log | uniq -c
+```
+
+</details>
+
 **Résultat attendu :** uniquement des `HTTP 200`. Avec 3 réplicas, la stratégie par défaut crée un nouveau pod, attend qu'il soit **prêt** (readinessProbe), puis seulement retire un ancien.
 
-> **❓ À toi de répondre**
-> 1. Le contenu de l'image n'a pas changé (même digest), et pourtant les trois pods ont été remplacés. Qu'est-ce qui a changé dans le Deployment ?
-> 2. Pourquoi ranger les digests dans une surcouche séparée plutôt que dans `values-securise.yaml` ? Pense à qui modifie chaque fichier, et à quelle fréquence.
+> **🕵️ Enquête** — même digest, donc même contenu, et pourtant les trois pods ont été remplacés. Qu'est-ce qui a changé dans le Deployment ?
+>
+> **💥 Et si… les digests étaient rangés dans `values-securise.yaml` ?** Qui modifierait ce fichier, et à quelle fréquence ? Pourquoi une surcouche séparée vaut mieux ?
 
 ### Étape 2 — Rattraper une mise à jour ratée
 
-Simule une mise à jour ratée (tag inexistant) :
+> **⭐ 🔮 Ton pari** — pendant une mise à jour ratée puis son rollback, combien de requêtes en erreur la sonde va-t-elle compter ?
+
+▶️ **À faire :** simule une mise à jour ratée, en déployant une version du backend qui n'existe pas :
 
 ```bash
 # Sonde en arrière-plan
@@ -171,7 +273,7 @@ kubectl rollout status deployment/campus-backend -n campus --timeout=60s
 kubectl get pods -n campus -l app.kubernetes.io/name=campus-backend
 ```
 
-Reviens à la révision précédente **avec l'outil qui a déployé** :
+▶️ **À faire :** reviens à la révision précédente **avec l'outil qui a déployé** :
 
 ```bash
 # Historique des révisions de la release
@@ -188,9 +290,10 @@ bilan_sonde echec
 
 > **💡 `helm rollback` plutôt que `kubectl rollout undo` :** un `rollout undo` modifierait le Deployment derrière le dos de Helm, et le prochain `helm upgrade` réintroduirait la mauvaise version.
 
-> **❓ À toi de répondre**
-> 1. Pourquoi les anciens pods n'ont-ils jamais été retirés pendant la mise à jour ratée ?
-> 2. Que se passerait-il avec **une seule** réplique et `maxUnavailable: 1` ?
+> **⭐ ⚖️ Tu tranches** — pourquoi les anciens pods n'ont-ils jamais été retirés pendant la mise à jour ratée ?
+> A) Le PDB l'a interdit · B) le nouveau pod n'est jamais devenu prêt, donc le rolling update n'a retiré aucun ancien · C) Helm les a protégés
+>
+> **⭐ 💥 Et si… le backend n'avait qu'une seule réplique, avec `maxUnavailable: 1` ?** Que se serait-il passé ?
 
 <details>
 <summary><strong>💡 Indice : la sonde compte des <code>000</code></strong></summary>
@@ -201,9 +304,9 @@ Le port-forward est mort (il reste attaché à un pod frontend disparu) : relanc
 
 ---
 
-## Exercice 3 — PostgreSQL, plan de mise à jour du cluster et drain d'un nœud (≈ 20 min, dont 8 facultatives)
+## Exercice 3 — PostgreSQL, plan de mise à jour du cluster et drain d'un nœud
 
-### Étape 1 — Mettre à jour PostgreSQL (facultatif, ≈ 8 min)
+### Étape 1 — Mettre à jour PostgreSQL (facultatif)
 
 > **Tu sautes cette étape ?** Épingle quand même les trois images, puis passe à l'étape 2 :
 >
@@ -217,8 +320,18 @@ Le port-forward est mort (il reste attaché à un pod frontend disparu) : relanc
 > kubectl rollout status deployment/campus-backend -n campus --timeout=240s
 > campus_pf
 > ```
+>
+> <details>
+> <summary>🔧 Ce que fait <code>digest_campus</code></summary>
+>
+> ```bash
+> # imageID du premier pod du composant (ici campus-postgres), réduit à sa partie sha256:…
+> kubectl get pods -n campus -l app.kubernetes.io/name=campus-postgres -o jsonpath='{.items[0].status.containerStatuses[0].imageID}' | sed 's/.*@//'
+> ```
+>
+> </details>
 
-Crée une candidature témoin :
+▶️ **À faire :** crée une candidature témoin : elle te dira si les données survivent à la mise à jour.
 
 ```bash
 # Créer la candidature « Temoin Module5 »
@@ -227,7 +340,29 @@ candidature_temoin
 compter_temoin
 ```
 
-Compare la version exécutée avec le dernier correctif publié :
+<details>
+<summary>🔧 Ce que fait <code>candidature_temoin</code></summary>
+
+```bash
+# Id de la première offre de stage publiée
+offre=$(curl -s http://localhost:8080/api/internships | jq '[.[]|select(.status=="PUBLISHED")][0].id')
+# Créer la candidature « Temoin Module5 » sur cette offre, par l'API
+curl -s -X POST http://localhost:8080/api/applications -H 'Content-Type: application/json' -d "{\"studentName\":\"Temoin Module5\",\"studentEmail\":\"temoin.module5@example.com\",\"track\":\"securite\",\"notes\":\"candidature avant mise a jour\",\"offerId\":${offre}}"
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>compter_temoin</code></summary>
+
+```bash
+# Lister les candidatures et compter celles de « Temoin Module5 »
+curl -s http://localhost:8080/api/applications | jq '[.[]|select(.studentName=="Temoin Module5")]|length'
+```
+
+</details>
+
+▶️ **À faire :** compare la version exécutée avec le dernier correctif publié :
 
 **Windows (PowerShell)**
 
@@ -249,9 +384,25 @@ CIBLE=$(cible_postgres)
 echo $CIBLE
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>cible_postgres</code></summary>
+
+```bash
+# Version de PostgreSQL contenue dans le tag postgres:16-alpine du jour (ex. 16.x)
+patch=$(docker run --rm postgres:16-alpine postgres --version | awk '{print $3}')
+# Tirer le tag exact de ce correctif
+docker pull -q "postgres:${patch}-alpine"
+# Son digest dans le registre ; la fonction renvoie « 16.x-alpine@sha256:… »
+docker inspect --format '{{index .RepoDigests 0}}' "postgres:${patch}-alpine"
+```
+
+</details>
+
 > **💡** Si la version exécutée est déjà la dernière (même digest), la mise à jour se limite à l'épinglage : c'est normal, et c'est ce qui empêchera la dérive au prochain redémarrage.
 
-Scanne la cible, épingle les trois images et déploie :
+> **🔮 Ton pari** — après la mise à jour de PostgreSQL, combien restera-t-il de candidatures « Temoin Module5 » ?
+
+▶️ **À faire :** scanne la version cible, épingle les trois images par digest, puis déploie :
 
 ```bash
 # CVE graves de la version cible
@@ -266,31 +417,35 @@ kubectl rollout status deployment/campus-frontend -n campus --timeout=120s
 campus_pf
 ```
 
-**Résultat attendu :** `api: 500`. Le nouveau pod PostgreSQL est parti d'un `emptyDir` **vide** : plus de tables. Redémarre le backend (il recrée le schéma et les données de démonstration) et cherche ta candidature :
+**Résultat attendu :** `api: 500`. Le nouveau pod PostgreSQL est parti d'un `emptyDir` **vide** : plus de tables.
+
+▶️ **À faire :** redémarre le backend (il recrée le schéma et les données de démonstration), puis cherche ta candidature :
 
 ```bash
 # Redémarrer le backend
 kubectl rollout restart deployment/campus-backend -n campus
 kubectl rollout status deployment/campus-backend -n campus --timeout=240s
-# Compter la candidature témoin (attendu : 0)
+# Compter la candidature témoin
 compter_temoin
 ```
 
+**Résultat attendu :** `candidatures témoin : 0`. La candidature créée avant la mise à jour a disparu avec l'ancienne base.
+
 > **Constat pour le plan :** sur l'architecture livrée, **toute** maintenance de PostgreSQL (correctif, drain, redémarrage) détruit les données. Un correctif devient un incident, et les équipes cessent de patcher. Mesures : StatefulSet + PersistentVolumeClaim, sauvegarde testée **avant** chaque mise à jour, puis réplication.
 
-> **❓ À toi de répondre**
-> Le durcissement de l'atelier 12 a-t-il aggravé, réduit ou laissé inchangé ce risque de perte de données ?
+> **⚖️ Tu tranches** — le durcissement de l'atelier 12 a-t-il changé ce risque de perte de données ?
+> A) Il l'a aggravé · B) il l'a réduit · C) il l'a laissé inchangé
 
 ### Étape 2 — Planifier la mise à jour du cluster
 
-Ouvre un shell sur le nœud `k8s-control` (pod de débogage, comme à l'atelier 06) :
+▶️ **À faire :** ouvre un shell sur le nœud `k8s-control` (pod de débogage, comme à l'atelier 06) :
 
 ```bash
 # Shell root sur k8s-control
 kubectl debug node/k8s-control -it --profile=sysadmin --image=ubuntu:24.04 -- chroot /host bash
 ```
 
-Dans ce shell (invite `root@k8s-control`), demande le plan de mise à jour (lecture seule) :
+▶️ **À faire :** dans ce shell (invite `root@k8s-control`), demande à kubeadm son plan de mise à jour (lecture seule, rien n'est modifié) :
 
 ```bash
 # Version de kubeadm
@@ -303,7 +458,7 @@ apt-cache madison kubeadm | head -3
 exit
 ```
 
-Supprime ensuite le pod de débogage (il est privilégié) :
+▶️ **À faire :** supprime ensuite le pod de débogage (il est privilégié) :
 
 ```bash
 # Supprimer les pods node-debugger terminés (namespace default)
@@ -312,7 +467,7 @@ kubectl delete pod -n default --field-selector status.phase==Succeeded
 
 **Résultat attendu :** `kubeadm upgrade plan` liste l'API server, le controller-manager, le scheduler, kube-proxy, CoreDNS et etcd, leur version et la cible, et rappelle que les **kubelets** se mettent à jour à part.
 
-Lis la procédure ; **ne l'exécute pas** (≈ 30 min par nœud) :
+▶️ **À faire :** lis la procédure ; **ne l'exécute pas** (≈ 30 min par nœud) :
 
 | Ordre | Où | Action |
 | :--- | :--- | :--- |
@@ -323,12 +478,11 @@ Lis la procédure ; **ne l'exécute pas** (≈ 30 min par nœud) :
 
 > **Règles :** une version **mineure à la fois** (1.30 → 1.31 → 1.32) ; control plane d'abord, nœuds ensuite ; les correctifs (1.30.x) dès leur sortie.
 
-> **❓ À toi de répondre**
-> Pourquoi la sauvegarde d'etcd est-elle l'étape 0, et pas une option ?
+> **⭐ 💥 Et si… `kubeadm upgrade apply` échouait à mi-chemin ?** Pourquoi la sauvegarde d'etcd est-elle l'étape 0, et pas une option ?
 
 ### Étape 3 — Drainer un worker sous la protection des PDB
 
-Choisis le worker qui **n'héberge pas** PostgreSQL (l'étape 1 a montré pourquoi) :
+▶️ **À faire :** choisis le worker qui **n'héberge pas** PostgreSQL (l'étape 1 a montré pourquoi) :
 
 **Windows (PowerShell)**
 
@@ -348,14 +502,33 @@ NODE=$(noeud_maintenance)
 echo "PostgreSQL sur $PG_NODE ; maintenance de $NODE"
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>noeud_postgres</code></summary>
+
+```bash
+# Nœud sur lequel tourne le pod PostgreSQL
+kubectl get pod -n campus -l app.kubernetes.io/name=campus-postgres -o jsonpath='{.items[0].spec.nodeName}'
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>noeud_maintenance</code></summary>
+
+```bash
+# Les workers (nœuds sans le rôle control-plane), sauf celui de PostgreSQL : on garde le premier
+kubectl get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | grep -vx "$(noeud_postgres)" | head -1
+```
+
+</details>
+
 Le port-forward est attaché à **un seul** pod frontend : s'il est évincé, la mesure tombe alors que le service tient. La sonde tourne donc **dans le cluster**, depuis `autre-equipe`, sur le nœud qui reste en service. Mais la NetworkPolicy `frontend` la refuserait : il faut une ouverture **temporaire**.
 
-Ouvre `~/campus-app/securite/module5/netpol-sonde.yaml` dans VS Code.
+▶️ **À faire :** ouvre `~/campus-app/securite/module5/netpol-sonde.yaml` dans VS Code.
 
-> **❓ À toi de répondre**
-> Quels pods ont le droit de joindre le frontend avec cette politique, et sur quel port ? Pourquoi faut-il **à la fois** `namespaceSelector` et `podSelector` dans le même élément ?
+> **🕵️ Enquête** — quels pods ont le droit de joindre le frontend avec cette politique, et sur quel port ? Pourquoi faut-il **à la fois** `namespaceSelector` et `podSelector` dans le même élément ?
 
-Applique l'ouverture, lance la sonde, puis draine :
+▶️ **À faire :** applique l'ouverture temporaire, lance la sonde, puis vide le worker de ses pods (`drain`) :
 
 ```bash
 # Ouverture temporaire pour la sonde
@@ -368,11 +541,33 @@ kubectl drain $NODE --ignore-daemonsets --delete-emptydir-data --timeout=300s
 kubectl get pods -n campus -o wide
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>lancer_sonde_noeud</code></summary>
+
+```bash
+# Pod « sonde » (label run=sonde) dans autre-equipe, placé d'office sur le nœud donné (spec.nodeName) :
+# il interroge le frontend 360 fois, 2 fois par seconde, et écrit chaque code HTTP dans ses logs
+kubectl apply -f - << EOF
+apiVersion: v1
+kind: Pod
+metadata: {name: sonde, namespace: autre-equipe, labels: {run: sonde}}
+spec:
+  nodeName: $PG_NODE
+  restartPolicy: Never
+  containers:
+    - name: sonde
+      image: curlimages/curl:8.11.0
+      command: ["sh", "-c", "for i in \$(seq 1 360); do curl -s -o /dev/null -w '%{http_code}\\\\n' --max-time 2 http://campus-frontend.campus:8080/api/dashboard; sleep 0.5; done"]
+EOF
+```
+
+</details>
+
 **Résultat attendu :** le nœud passe en `Ready,SchedulingDisabled`. Le message `Cannot evict pod as it would violate the pod's disruption budget` peut apparaître : `drain` attend que le remplaçant soit prêt, puis réessaie. C'est le PDB qui protège le service.
 
 > **⚠️** `--delete-emptydir-data` est sans conséquence ici (`/tmp`). Sur le nœud de PostgreSQL, il aurait effacé la base.
 
-Réintègre le nœud, lis la sonde et referme l'ouverture :
+▶️ **À faire :** remets le nœud en service, lis le bilan de la sonde, puis referme l'ouverture temporaire :
 
 ```bash
 # Remettre le nœud en service
@@ -389,9 +584,19 @@ kubectl get networkpolicy -n campus
 kubectl get nodes
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>bilan_sonde_noeud</code></summary>
+
+```bash
+# Codes HTTP écrits par le pod sonde dans ses logs, comptés par valeur (« 358 x HTTP 200 »…)
+kubectl logs sonde -n autre-equipe | sort | uniq -c
+```
+
+</details>
+
 **Résultat attendu :** la sonde ne voit que des `200`, à une ou deux réponses près (`000` ou `502` au moment précis où un pod frontend s'arrête). Le service, lui, n'a jamais été coupé.
 
-> **❓ À toi de répondre**
+> **⭐ 💥 Et si… ?**
 > 1. Pourquoi un PDB mal dimensionné peut-il devenir un risque de sécurité ?
    *(Exemple vécu : un PDB `minAvailable: 1` sur un composant à un seul réplica, comme Gatekeeper par défaut, bloque **tout** drain du nœud qui l'héberge : les correctifs du nœud sont alors repoussés.)*
 > 2. Que se serait-il passé si tu avais oublié l'`uncordon` ?
@@ -437,7 +642,7 @@ kubectl delete networkpolicy temp-sonde-maintenance -n campus --ignore-not-found
 
 ## Et après ?
 
-L'atelier 14 audite le cluster, Docker, le chart et les images, puis construit le plan de durcissement final. Son starter recrée cet état et **conserve** ta fiche `PRIORISATION-CVE.md` : complète-la avant de passer à l'atelier 14.
+L'atelier 14 audite le cluster, Docker, le chart et les images ; l'atelier fil rouge du Module 5 construit ensuite le plan de durcissement final. Son starter recrée cet état et **conserve** ta fiche `PRIORISATION-CVE.md` : complète-la avant de passer à l'atelier 14.
 
 <details>
 <summary><strong>Nettoyage complet (si tu t'arrêtes ici)</strong></summary>

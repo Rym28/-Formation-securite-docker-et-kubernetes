@@ -1,8 +1,6 @@
 # Atelier 03 — Secrets, vulnérabilités et registre privé
 
-> **Module 2** · **Objectifs 2 et 3** · **Jour 1** · **≈ 75 min**
-
-**À la fin, tu sauras :**
+**Objectifs pédagogiques**
 
 - extraire un secret d'une image, puis l'injecter à l'exécution plutôt que dans l'image ;
 - mesurer et corriger les vulnérabilités d'une image avec Trivy, avec un seuil bloquant et des exceptions datées ;
@@ -15,7 +13,9 @@
 
 ---
 
-## Étape 0 — Préparer l'environnement (≈ 10 min)
+## Étape 0 — Préparer l'environnement
+
+▶️ **À faire :** prépare ton poste et ta copie de l'application, en cinq temps :
 
 1. Démarre **Docker Desktop**.
 2. Dans un terminal, place-toi à la racine de ton clone du dépôt de formation (`formation`).
@@ -95,26 +95,26 @@ docker logout ghcr.io
 
 ---
 
-## Exercice 1 — Sortir les secrets de l'image (≈ 20 min)
+## Exercice 1 — Sortir les secrets de l'image
 
 ### Étape 1 — Inspecter le Dockerfile de la fuite
 
-Ouvre `securite/demo-secret/Dockerfile.fuite` dans VS Code. Il est **volontairement non sécurisé**.
+▶️ **À faire :** ouvre `securite/demo-secret/Dockerfile.fuite` dans VS Code. Il est **volontairement non sécurisé**.
 
-> **❓ À toi de répondre**
-> 1. Par quels trois moyens ce Dockerfile fait-il entrer un secret dans l'image ?
-> 2. La dernière instruction supprime le fichier. À ton avis, le jeton a-t-il disparu de l'image ?
+> **🕵️ Enquête** — par quels trois moyens ce Dockerfile fait-il entrer un secret dans l'image ?
+>
+> **🔮 Ton pari** — la dernière instruction supprime le fichier. Le jeton a-t-il disparu de l'image ?
 
 ### Étape 2 — Extraire les secrets de l'image
 
-Construis l'image avec un **faux** jeton GitHub :
+▶️ **À faire :** construis l'image avec un **faux** jeton GitHub :
 
 ```bash
 # Construire l'image de démonstration avec un faux jeton passé en argument de build
 docker build -t campus-backend:fuite -f securite/demo-secret/Dockerfile.fuite --build-arg GHCR_TOKEN=ghp_FAUXFAUXFAUXFAUXFAUXFAUXFAUXFAUXFAUX securite/demo-secret
 ```
 
-Observe les avertissements de BuildKit (`SecretsUsedInArgOrEnv`). Récupère ensuite les secrets par les métadonnées et par l'historique :
+▶️ **À faire :** observe les avertissements de BuildKit (`SecretsUsedInArgOrEnv`), puis récupère les secrets par les métadonnées et par l'historique :
 
 **Windows (PowerShell)**
 
@@ -134,12 +134,11 @@ docker inspect campus-backend:fuite --format '{{json .Config.Env}}' | jq
 docker history --no-trunc campus-backend:fuite --format '{{.CreatedBy}}' | grep ghp_
 ```
 
-Troisième chemin : les couches. Ouvre `securite/demo-secret/extraire-couches.sh` et lis-le.
+▶️ **À faire :** pour le troisième chemin, les couches, ouvre `securite/demo-secret/extraire-couches.sh` et lis-le.
 
-> **❓ À toi de répondre**
-> Que fait ce script ? Pourquoi s'exécute-t-il dans un conteneur Alpine plutôt que sur ton poste ?
+> **🕵️ Enquête** — que fait ce script ? Pourquoi s'exécute-t-il dans un conteneur Alpine plutôt que sur ton poste ?
 
-Sauvegarde l'image dans une archive, puis lance le script dans un conteneur Alpine :
+▶️ **À faire :** sauvegarde l'image dans une archive, puis lance le script dans un conteneur Alpine :
 
 ```bash
 # Sauvegarder l'image (toutes ses couches) dans une archive
@@ -150,16 +149,16 @@ docker run --rm -v "${PWD}/securite/demo-secret:/d" alpine:3.20 sh /d/extraire-c
 
 **Résultat attendu :** `token=ghp_FAUX…`, trouvé dans une couche.
 
-Laisse enfin un scanner le trouver à ta place :
+▶️ **À faire :** laisse enfin un scanner le trouver à ta place :
 
 ```bash
 # Rechercher les secrets dans les couches et la configuration de l'image
 trivy image --scanners secret --image-config-scanners secret campus-backend:fuite
 ```
 
-> **❓ À toi de répondre**
-> 1. Le `rm` de la dernière couche a-t-il protégé le jeton ?
-> 2. Lequel des trois chemins un scanner peut-il manquer ? Pourquoi faut-il quand même empêcher le secret d'entrer dans le build ?
+> **⭐ 🕵️ Enquête** — et ton pari ? Le `rm` de la dernière couche a-t-il protégé le jeton ?
+>
+> **⭐ 🎭 Dans la peau de l'attaquant** — lequel des trois chemins un scanner peut-il manquer ? Pourquoi faut-il quand même empêcher le secret d'entrer dans le build ?
 
 <details>
 <summary><strong>💡 Indice : une couche peut-elle être modifiée ?</strong></summary>
@@ -170,15 +169,17 @@ Chaque instruction produit une couche, et `docker save` livre **toutes** les cou
 
 ### Étape 3 — Inspecter le secret d'exécution
 
-Le starter a créé un secret **hors de l'image et hors de Git**. Ouvre dans VS Code `secrets/db_password` et `.gitignore`.
+Le starter a créé un secret **hors de l'image et hors de Git**.
 
-> **❓ À toi de répondre**
-> 1. Que contient `secrets/db_password` ? Quelle ligne de `.gitignore` l'empêche d'être poussé sur GitHub ?
-> 2. Sur un serveur Linux, quels droits faudrait-il au dossier `secrets/` ?
+▶️ **À faire :** ouvre dans VS Code `secrets/db_password` et `.gitignore`.
+
+> **🕵️ Enquête** — que contient `secrets/db_password` ? Quelle ligne de `.gitignore` l'empêche d'être poussé sur GitHub ?
+>
+> **💥 Et si… ce dossier était sur un serveur Linux ?** Quels droits faudrait-il au dossier `secrets/` ?
 
 ### Étape 4 — Injecter le secret à l'exécution
 
-Ouvre `docker-compose.securise.yml` et repère les deux lignes `PROVISOIRE`. Modifie le fichier dans VS Code :
+▶️ **À faire :** ouvre `docker-compose.securise.yml`, repère les deux lignes `PROVISOIRE`, puis remplace-les dans VS Code par une lecture du secret :
 
 1. Service `postgres` : remplace la ligne `POSTGRES_PASSWORD: campus  # PROVISOIRE…` par :
 
@@ -211,7 +212,7 @@ secrets:
 
 Enregistre. PostgreSQL lit son mot de passe dans le fichier monté. Spring Boot lit `/run/secrets` comme une configuration, où le nom du fichier donne la propriété.
 
-Valide le compose. Comme le volume PostgreSQL a été initialisé avec l'ancien mot de passe, recrée-le, puis redémarre :
+▶️ **À faire :** valide le compose, puis recrée le volume PostgreSQL (il a été initialisé avec l'ancien mot de passe) et redémarre :
 
 ```bash
 # Valider la syntaxe du compose (aucune sortie = valide)
@@ -222,7 +223,7 @@ docker compose -f docker-compose.securise.yml down -v
 docker compose -f docker-compose.securise.yml up -d --wait
 ```
 
-Vérifie que l'API répond, et qu'aucun mot de passe n'est visible :
+▶️ **À faire :** vérifie que l'API répond, et qu'aucun mot de passe n'est visible :
 
 **Windows (PowerShell)**
 
@@ -250,9 +251,9 @@ grep -n 'PASSWORD: ' docker-compose.securise.yml
 
 > **⚠️ Limite :** l'application lit toujours le secret dans le conteneur, c'est son but. Mais il n'est plus dans l'image, ni dans `docker inspect`, ni dans Git. En production, il viendrait d'un coffre ou d'un Secret Kubernetes (Module 3).
 
-> **❓ À toi de répondre**
-> 1. Pourquoi faut-il `down -v` (et perdre les données) pour que PostgreSQL prenne le nouveau mot de passe ?
-> 2. Le mot de passe est-il encore lisible quelque part sur ton poste ? Où, et par qui ?
+> **💥 Et si… tu sautais le `down -v` ?** Pourquoi faut-il `down -v` (et perdre les données) pour que PostgreSQL prenne le nouveau mot de passe ?
+>
+> **⭐ 🎭 Dans la peau de l'attaquant** — tu accèdes au poste : le mot de passe y est-il encore lisible quelque part ? Où, et par qui ?
 
 <details>
 <summary><strong>💡 Indice : <code>config -q</code> affiche une erreur</strong></summary>
@@ -263,16 +264,15 @@ Le YAML est sensible à l'indentation : les `secrets:` de service s'alignent sur
 
 ---
 
-## Exercice 2 — Analyser les vulnérabilités avec Trivy (≈ 30 min)
+## Exercice 2 — Analyser les vulnérabilités avec Trivy
 
 ### Étape 1 — Comparer les vulnérabilités de 1.0.0 et 1.1.0
 
-Ouvre `securite/resume-cve.jq` : ce filtre résume un rapport Trivy.
+▶️ **À faire :** ouvre `securite/resume-cve.jq` : ce filtre résume un rapport Trivy.
 
-> **❓ À toi de répondre**
-> Que compte ce filtre, et par quoi regroupe-t-il les résultats ?
+> **🕵️ Enquête** — que compte ce filtre, et par quoi regroupe-t-il les résultats ?
 
-Scanne les deux versions dans des rapports JSON, puis résume-les (le premier scan télécharge la base de vulnérabilités) :
+▶️ **À faire :** scanne les deux versions dans des rapports JSON, puis résume-les (le premier scan télécharge la base de vulnérabilités) :
 
 ```bash
 # Scanner l'image d'origine et enregistrer le rapport
@@ -291,8 +291,7 @@ jq -r -f securite/resume-cve.jq securite/scan-1.1.0.json
 | HIGH (7.0-8.9) | Exploitable sous conditions, impact fort |
 | MEDIUM / LOW | À suivre, rarement bloquant |
 
-> **❓ À toi de répondre**
-> D'où viennent les CVE qui restent dans la 1.1.0 ?
+> **⭐ 🕵️ Enquête** — d'après les deux résumés, d'où viennent les CVE qui restent dans la 1.1.0 ?
 
 <details>
 <summary><strong>💡 Indice : <code>os-pkgs</code> ou <code>lang-pkgs</code> ?</strong></summary>
@@ -310,7 +309,7 @@ En cas de `TOOMANYREQUESTS`, ajoute `--db-repository public.ecr.aws/aquasecurity
 
 ### Étape 2 — Corriger les dépendances du backend
 
-Liste les bibliothèques vulnérables CRITICAL et HIGH qui ont un correctif :
+▶️ **À faire :** liste les bibliothèques vulnérables CRITICAL et HIGH qui ont un correctif :
 
 ```bash
 # Scanner la 1.1.0 en ne gardant que CRITICAL et HIGH avec correctif
@@ -321,12 +320,11 @@ jq -r -f securite/cve-corrigeables.jq securite/scan-corrigeables.json
 
 Tu retrouves notamment le pilote `org.postgresql:postgresql` 42.6.0 (CVE-2024-1597, injection SQL, CRITICAL).
 
-Ouvre `backend/pom.xml` dans VS Code et repère les balises `<version>` des dépendances.
+▶️ **À faire :** ouvre `backend/pom.xml` dans VS Code et repère les balises `<version>` des dépendances.
 
-> **❓ À toi de répondre**
-> Quelles dépendances ont une version **forcée** à la main ? Pourquoi est-ce dangereux, alors que le parent Spring Boot gère des versions corrigées ?
+> **⭐ 🕵️ Enquête** — quelles dépendances ont une version **forcée** à la main ? Pourquoi est-ce dangereux, alors que le parent Spring Boot gère des versions corrigées ?
 
-Corrige le `pom.xml` dans VS Code :
+▶️ **À faire :** corrige le `pom.xml` dans VS Code :
 
 1. Supprime la ligne `<version>` des dépendances `micrometer-registry-prometheus` et `postgresql` : le parent Spring Boot gère leurs versions.
 2. Dans `<parent>`, passe `spring-boot-starter-parent` de `3.2.4` à `3.5.16`, la dernière version libre de la branche 3.5.
@@ -340,7 +338,9 @@ Corrige le `pom.xml` dans VS Code :
 
 > **💡 Pourquoi surcharger ?** Spring Boot 3.5 n'intègre plus les correctifs après la 3.5.16. Ces propriétés remplacent une version gérée par le parent, sans la forcer dépendance par dépendance. C'est une mesure transitoire : la vraie correction est la migration vers Spring Boot 4.
 
-Note l'ID actuel de l'image, reconstruis la 1.1.0 (quelques minutes), puis rescanne :
+▶️ **À faire :** note l'ID actuel de l'image, reconstruis la 1.1.0 (quelques minutes), puis rescanne :
+
+> **🔮 Ton pari** — `pom.xml` corrigé : combien de CVE CRITICAL le rescan trouvera-t-il encore ?
 
 ```bash
 # Noter l'ID actuel de campus-backend:1.1.0
@@ -357,8 +357,7 @@ trivy image --quiet --severity CRITICAL,HIGH --ignore-unfixed campus-backend:1.1
 
 > **💡 Note :** tu viens de **réécrire le tag `1.1.0`** : même nom, contenu différent. Garde-le en tête pour l'exercice 3.
 
-> **❓ À toi de répondre**
-> Pourquoi supprimer la ligne `<version>` est-il mieux que d'y écrire la version corrigée ?
+> **💥 Et si… tu avais écrit la version corrigée en dur ?** Pourquoi supprimer la ligne `<version>` est-il mieux ?
 
 <details>
 <summary><strong>💡 Indice : le build Maven échoue</strong></summary>
@@ -369,7 +368,7 @@ Vérifie le parent (`3.5.16`), la disparition de `42.6.0` et l'indentation des t
 
 ### Étape 3 — Fixer un seuil bloquant et gérer les exceptions
 
-Transforme le scan en porte de sécurité : `--exit-code 1` renvoie un code d'échec dès qu'une CVE CRITICAL corrigeable est trouvée.
+▶️ **À faire :** transforme le scan en porte de sécurité : `--exit-code 1` renvoie un code d'échec dès qu'une CVE CRITICAL corrigeable est trouvée.
 
 **Windows (PowerShell)**
 
@@ -391,7 +390,7 @@ trivy image --quiet --severity CRITICAL --ignore-unfixed --exit-code 1 campus-ba
 
 Dans un pipeline, un code `1` fait échouer l'étape : l'image n'est pas publiée. `--ignore-unfixed` ne bloque pas sur une CVE sans correctif, qui reste visible dans le rapport complet.
 
-Analyse aussi les **Dockerfiles** eux-mêmes (mauvaises configurations) :
+▶️ **À faire :** analyse aussi les **Dockerfiles** eux-mêmes (mauvaises configurations) :
 
 ```bash
 # Dockerfiles d'origine (backend et frontend)
@@ -402,10 +401,11 @@ trivy config --quiet backend
 trivy config --quiet frontend
 ```
 
-> **❓ À toi de répondre**
-> Quelle règle (`DS-xxxx`) échoue sur le Dockerfile backend d'origine, et pas sur le durci ?
+> **🕵️ Enquête** — quelle règle (`DS-xxxx`) échoue sur le Dockerfile backend d'origine, et pas sur le durci ?
 
-La 1.1.0 reste bloquée par les deux CVE de Spring MVC. **Ne baisse pas le seuil** : documente une exception datée.
+La 1.1.0 reste bloquée par les deux CVE de Spring MVC.
+
+▶️ **À faire :** documente une exception datée pour ces deux CVE, **sans baisser le seuil** :
 
 1. Dans VS Code, crée le fichier `.trivyignore` à la racine de `campus-app` :
 
@@ -427,31 +427,30 @@ Si d'autres CVE CRITICAL apparaissent le jour de la formation, applique la même
 
 > **⚠️** Une exception sans date devient une faille permanente. Quand la date `exp:` est dépassée, Trivy ignore la ligne et la CVE redevient bloquante.
 
-> **❓ À toi de répondre**
-> Pourquoi baisser le seuil est-il plus dangereux qu'une exception datée sur une CVE précise ?
+> **⭐ 💥 Et si… l'équipe, pressée, baissait plutôt le seuil ?** Pourquoi est-ce plus dangereux qu'une exception datée sur une CVE précise ?
 
 ---
 
-## Exercice 3 — Publier dans un registre privé et raisonner en digest (≈ 20 min)
+## Exercice 3 — Publier dans un registre privé et raisonner en digest
 
 ### Étape 1 — Créer un jeton à portée minimale et s'authentifier
 
-Sur GitHub : **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**.
+▶️ **À faire :** crée un jeton sur GitHub : **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**.
 - Nom : `ghcr-atelier03` ; expiration : **7 jours** ;
 - coche **uniquement `write:packages`** (qui inclut `read:packages`).
 
-Copie le jeton, puis connecte-toi. Docker demande le mot de passe sans l'afficher : colle le jeton.
+▶️ **À faire :** copie le jeton, puis connecte-toi. Docker demande le mot de passe sans l'afficher : colle le jeton.
 
 ```bash
 # Se connecter à GHCR avec ton compte ; colle le jeton quand le mot de passe est demandé
 docker login ghcr.io -u $GH_USER
 ```
 
-Ouvre maintenant `~/.docker/config.json` dans VS Code (`C:\Users\<toi>\.docker\config.json` sous Windows).
+▶️ **À faire :** ouvre maintenant `~/.docker/config.json` dans VS Code (`C:\Users\<toi>\.docker\config.json` sous Windows).
 
-> **❓ À toi de répondre**
-> 1. Pourquoi coller le jeton à l'invite plutôt que l'écrire dans la commande (`docker login -p <jeton>`) ?
-> 2. Ton `config.json` contient-il une ligne `credsStore` ? Où est donc rangé ton jeton ?
+> **🎭 Dans la peau de l'attaquant** — pourquoi coller le jeton à l'invite plutôt que l'écrire dans la commande (`docker login -p <jeton>`) ? Pense aux traces qu'elle laisserait.
+>
+> **🕵️ Enquête** — ton `config.json` contient-il une ligne `credsStore` ? Où est donc rangé ton jeton ?
 
 <details>
 <summary><strong>💡 Indice : <code>credsStore</code></strong></summary>
@@ -462,7 +461,7 @@ Docker Desktop confie le jeton au coffre du système (Gestionnaire d'identificat
 
 ### Étape 2 — Pousser l'image et relever son digest
 
-Donne à l'image son nom sur GHCR, puis pousse-la :
+▶️ **À faire :** donne à l'image son nom sur GHCR, puis pousse-la :
 
 ```bash
 # Nommer l'image pour le registre ghcr.io/<compte>/
@@ -471,7 +470,7 @@ docker tag campus-backend:1.1.0 ghcr.io/$GH_USER/campus-backend:1.1.0
 docker push ghcr.io/$GH_USER/campus-backend:1.1.0
 ```
 
-Relève son digest et garde-le dans un fichier :
+▶️ **À faire :** relève son digest et garde-le dans un fichier :
 
 **Windows (PowerShell)**
 
@@ -495,7 +494,7 @@ echo "$REF_DIGEST" | tee securite/digest-backend-1.1.0.txt
 
 **Résultat attendu :** `ghcr.io/<compte>/campus-backend@sha256:…`.
 
-Vérifie l'**autorisation** : un package poussé en ligne de commande est **privé**. Déconnecté, tu ne peux plus le tirer :
+▶️ **À faire :** vérifie l'**autorisation** : un package poussé en ligne de commande est **privé**. Déconnecté, tu ne peux plus le tirer :
 
 ```bash
 # Se déconnecter du registre
@@ -506,10 +505,9 @@ docker rmi ghcr.io/$GH_USER/campus-backend:1.1.0
 docker pull ghcr.io/$GH_USER/campus-backend:1.1.0
 ```
 
-Sur GitHub, ouvre **Packages → campus-backend → Package settings** : repère la visibilité (*Private*), **Manage access** et **Manage Actions access** (utile à l'atelier 04).
+▶️ **À faire :** ouvre sur GitHub **Packages → campus-backend → Package settings** : repère la visibilité (*Private*), **Manage access** et **Manage Actions access** (utile à l'atelier 04).
 
-> **❓ À toi de répondre**
-> Le pull refusé prouve-t-il un contrôle d'**authentification** ou d'**autorisation** ? Que faudrait-il tester pour vérifier l'autre ?
+> **⭐ 🪤 Question piège** — le pull refusé prouve-t-il un contrôle d'**authentification** ou d'**autorisation** ? Que faudrait-il tester pour vérifier l'autre ?
 
 <details>
 <summary><strong>💡 Indice : <code>denied: permission_denied</code> au push</strong></summary>
@@ -520,7 +518,7 @@ Sur GitHub, ouvre **Packages → campus-backend → Package settings** : repère
 
 ### Étape 3 — Démontrer qu'un tag ne garantit rien
 
-Joue l'attaquant qui a volé un jeton `write:packages` : il republie l'image vulnérable et root **sous le tag `1.1.0`**.
+▶️ **À faire :** joue l'attaquant qui a volé un jeton `write:packages` : republie l'image vulnérable et root **sous le tag `1.1.0`**.
 
 ```bash
 # Se reconnecter avec le jeton « volé »
@@ -533,7 +531,7 @@ docker push ghcr.io/$GH_USER/campus-backend:1.1.0
 docker rmi ghcr.io/$GH_USER/campus-backend:1.1.0
 ```
 
-Tire maintenant la « même » image, par son tag puis par le digest relevé à l'étape 2 :
+▶️ **À faire :** tire maintenant la « même » image, par son tag puis par le digest relevé à l'étape 2 :
 
 ```bash
 # Par le tag : quel utilisateur ?
@@ -542,7 +540,7 @@ docker run --rm --pull always --entrypoint id ghcr.io/$GH_USER/campus-backend:1.
 docker run --rm --pull always --entrypoint id $REF_DIGEST -u
 ```
 
-> **❓ À toi de répondre**
+> **⭐ 💥 Et si… la production redémarrait ce soir ?**
 > 1. Que tire un déploiement qui référence `campus-backend:1.1.0` ?
 > 2. Quelle règle en découle pour les images que tu déploies, et pour les actions GitHub de ton pipeline (atelier 04) ?
 
@@ -553,7 +551,7 @@ Tu as changé de terminal : relis-le dans le fichier, avec `$REF_DIGEST = Get-Co
 
 </details>
 
-Restaure le tag, puis déconnecte-toi :
+▶️ **À faire :** restaure le tag, puis déconnecte-toi :
 
 ```bash
 # Renommer la vraie 1.1.0 pour le registre
@@ -589,7 +587,7 @@ docker logout ghcr.io
 
 L'[atelier 04](../Atelier-04-Scans-Images-CI-CD/README.md) met campus-app dans un dépôt GitHub privé, avec un pipeline build → scan bloquant → publication par digest. Son starter recrée l'état de fin de cet atelier et reprend ton `RISQUES.md`.
 
-Le jeton `ghcr-atelier03` ne sert plus : **révoque-le** dès maintenant (**Settings → Developer settings → Personal access tokens**).
+▶️ **À faire :** **révoque** dès maintenant le jeton `ghcr-atelier03`, qui ne sert plus (**Settings → Developer settings → Personal access tokens**).
 
 <details>
 <summary><strong>Nettoyage complet (si tu t'arrêtes ici)</strong></summary>

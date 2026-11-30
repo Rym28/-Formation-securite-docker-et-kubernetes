@@ -1,0 +1,7 @@
+# Exceptions acceptées et justifiées (à revoir à chaque sprint)
+skip-check:
+  - CKV_K8S_21   # namespace fixé par helm install -n campus, absent du rendu
+  - CKV_K8S_43   # épinglage par digest : traité par la politique d'images (Module 2)
+  - CKV_K8S_35   # secret en variable d'environnement : migration vers fichiers montés planifiée
+compact: true
+quiet: true

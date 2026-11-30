@@ -1,0 +1,12 @@
+# VOLONTAIREMENT NON SÉCURISÉ — mouvement M5 de l'atelier 08, exercice 3 (à rejouer si tu n'as pas fait l'atelier 08) : un pod qui partage les processus du nœud
+apiVersion: v1
+kind: Pod
+metadata:
+  name: evasion
+  namespace: campus
+spec:
+  hostPID: true
+  containers:
+    - name: evasion
+      image: alpine:3.20
+      command: ["sleep", "60"]

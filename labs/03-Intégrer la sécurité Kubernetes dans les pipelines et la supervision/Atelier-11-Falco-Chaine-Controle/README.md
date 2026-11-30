@@ -1,23 +1,21 @@
-# Atelier 11 — Atelier fil rouge : détection Falco et chaîne de contrôle de la build à la production
+# Atelier 11 — Détecter une attaque avec Falco, corréler et remédier
 
-> **Module 4** · **Objectifs 3 et 4** · **Jour 3** · **≈ 95 min** · 🎯 **Atelier fil rouge du Module 4**
-
-**À la fin, tu sauras :**
+**Objectifs pédagogiques**
 
 - détecter à l'exécution les gestes d'un attaquant avec Falco, et router ses alertes vers Loki ;
 - corréler Falco, l'audit de l'API server, les logs et les métriques pour reconstituer une attaque ;
-- assembler **en autonomie** une chaîne de contrôle de la build à la production, et la prouver par une auto-évaluation.
+- remédier avec le chart durci, et vérifier que l'attaque devient inefficace tout en restant détectée.
 
-**La règle :** une chaîne vaut par ses **seuils bloquants**, par la **traçabilité** de chaque mise en production, et par ce qui tient encore quand on la **contourne** (admission, détection, alerte).
+**La règle :** une attaque doit devenir **inefficace** sans devenir **invisible** : chaque geste est détecté, routé hors du nœud attaqué, et corrélé.
 
-**Le scénario.** Quelqu'un ouvre un shell dans un pod `campus-backend`, lit `/etc/shadow`, lance un pod privilégié et scanne PostgreSQL. À toi de le voir, de le rendre inefficace, puis d'industrialiser les contrôles.
+**Le scénario.** Quelqu'un ouvre un shell dans un pod `campus-backend`, lit `/etc/shadow`, lance un pod privilégié et scanne PostgreSQL. À toi de le voir, de le reconstituer, puis de le rendre inefficace.
 
 > **🖥️ Où taper les commandes ?**
 > Sur **ton poste**, le cluster étant piloté à distance. Les fonctions de `env` (`logql`, `promql`, `surveiller_falco`…) sont les mêmes en PowerShell et en Bash. Quelques commandes se lancent **sur `k8s-control`**, dans un shell de débogage du nœud.
 
 ---
 
-## Étape 0 — Préparer l'environnement (≈ 5 min, 10 si la supervision est absente)
+## Étape 0 — Préparer l'environnement
 
 **Windows (PowerShell)**
 
@@ -51,7 +49,7 @@ bash scripts/starter/02-preparer-environnement.sh
 source scripts/starter/env.sh
 ```
 
-Ouvre les accès à l'application, à Loki et à Prometheus :
+▶️ **À faire :** ouvre les accès à l'application, à Loki et à Prometheus :
 
 ```bash
 # Application sur http://localhost:8080
@@ -63,12 +61,58 @@ pf_prometheus
 promql 'up{namespace="campus"}'
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>campus_pf</code></summary>
+
+```bash
+# Arrêter un éventuel ancien port-forward vers le frontend
+pkill -f "port-forward svc/campus-frontend"
+# Tunnel localhost:8080 vers le Service campus-frontend, en arrière-plan
+kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
+# Tester le portail puis l'API à travers le tunnel (codes HTTP)
+curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
+curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departments
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>pf_loki</code></summary>
+
+```bash
+# Tunnel localhost:3100 vers le Service loki du namespace monitoring, en arrière-plan
+kubectl port-forward -n monitoring svc/loki 3100:3100 &
+# Loki est-il prêt ? (attendu : ready)
+curl -s http://localhost:3100/ready
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>pf_prometheus</code></summary>
+
+```bash
+# Tunnel localhost:9090 vers le Service Prometheus de kube-prometheus-stack, en arrière-plan
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>promql</code></summary>
+
+```bash
+# Envoyer la requête à l'API de Prometheus (tunnel 9090), puis afficher chaque série : ses labels => sa valeur
+curl -s -G http://localhost:9090/api/v1/query --data-urlencode 'query=up{namespace="campus"}' | jq -r '.data.result[] | "\(.metric | del(.__name__) | tostring) => \(.value[1])"'
+```
+
+</details>
+
 **Résultat attendu :** `info : audit de l'API server actif`, puis `==> Environnement prêt pour l'atelier 11`, `frontend: 200  api: 200`, `ready`, et deux cibles à `1` (attends 45 s si le ServiceMonitor vient d'être appliqué).
 
-Ouvre `~/campus-app` dans **VS Code**. Fichiers utiles, dans `securite/module4/` : `falco-values.yaml`, `attaque/` (pods de l'attaquant), `chaine/` (pipeline naïf et gabarit de l'exercice 4). Le chart durci des ateliers 08-09 est dans `campus-chart/`.
+▶️ **À faire :** ouvre `~/campus-app` dans **VS Code**. Fichiers utiles, dans `securite/module4/` : `falco-values.yaml`, `attaque/` (pods de l'attaquant). Le chart durci des ateliers 08-09 est dans `campus-chart/`.
 
-> **❓ À toi de répondre**
-> Pendant l'installation, ouvre `securite/module4/audit/policy.yaml` (copié sur `k8s-control`). Pour chaque geste de l'attaquant (shell, `/etc/shadow`, pod privilégié, scan), qui le verra : Falco, l'audit de l'API server, ou les deux ?
+> **🕵️ Enquête** — pendant l'installation, ouvre `securite/module4/audit/policy.yaml` (copié sur `k8s-control`). Pour chaque geste de l'attaquant (shell, `/etc/shadow`, pod privilégié, scan), qui le verra : Falco, l'audit de l'API server, ou les deux ?
 
 > **⚠️ Contrôles d'admission de l'atelier 08.** Le script retire les contraintes Gatekeeper et recrée `campus` sans label Pod Security : sinon, le pod privilégié de l'exercice 2 serait refusé et tu ne pourrais pas observer la **détection**.
 
@@ -81,17 +125,17 @@ Supprime Falco (`helm uninstall falco -n falco`) et les pods de test, puis relan
 
 ---
 
-## Exercice 1 — Installer Falco avec des règles campus et un routage vers Loki (≈ 10 min)
+## Exercice 1 — Installer Falco avec des règles campus et un routage vers Loki
 
 Falco observe les **appels système** de chaque nœud (driver eBPF) et compare chaque action à des règles. Falcosidekick pousse ses alertes dans Loki.
 
-Ouvre `securite/module4/falco-values.yaml`.
+▶️ **À faire :** ouvre `securite/module4/falco-values.yaml`.
 
-> **❓ À toi de répondre**
+> **🕵️ Enquête**
 > 1. Que font les deux règles de `customRules` ? Pourquoi les écrire, alors que Falco a des jeux de règles ?
 > 2. Où Falcosidekick envoie-t-il les alertes ?
 
-Installe Falco (une instance par nœud), puis vérifie que tes règles sont chargées :
+▶️ **À faire :** installe Falco (une instance par nœud), puis vérifie que tes deux règles maison sont bien chargées :
 
 ```bash
 # Installer Falco 9.2.1 et Falcosidekick
@@ -104,18 +148,40 @@ kubectl get pods -n falco
 regles_falco
 ```
 
+<details>
+<summary>🔧 Ce que fait <code>regles_falco</code></summary>
+
+```bash
+# Logs complets du conteneur falco de chaque pod Falco, filtrés sur le fichier de règles maison et les erreurs
+kubectl logs -n falco -l app.kubernetes.io/name=falco -c falco --tail=-1 --max-log-requests=5 | grep -iE 'campus-rules|error' | head -5
+```
+
+</details>
+
 **Résultat attendu :** 3 pods `falco-*` en `2/2 Running`, un `falco-falcosidekick-*`, et `Loading rules from: /etc/falco/rules.d/campus-rules.yaml`.
 
-Ouvre un **second terminal** (avec `KUBECONFIG` et `env` chargés), et laisse-y tourner le flux des alertes qui concernent `campus` :
+▶️ **À faire :** ouvre un **second terminal** (avec `KUBECONFIG` et `env` chargés), et laisses-y défiler les alertes Falco qui concernent `campus` :
 
 ```bash
 # Flux des alertes Falco de campus (Ctrl+C pour arrêter)
 surveiller_falco
 ```
 
-> **❓ À toi de répondre**
-> 1. Pourquoi Falco tourne-t-il en DaemonSet ?
-> 2. Une alerte qui reste dans `kubectl logs` du nœud attaqué vaut-elle une alerte poussée dans Loki ?
+<details>
+<summary>🔧 Ce que fait <code>surveiller_falco</code></summary>
+
+```bash
+# Suivre les logs des pods Falco, ne garder que les lignes JSON (les alertes),
+# puis celles du namespace campus : heure, priorité, règle, pod
+kubectl logs -n falco -l app.kubernetes.io/name=falco -c falco -f --max-log-requests=5 | grep --line-buffered '^{' | jq -r --unbuffered 'select(.output_fields["k8s.ns.name"]=="campus") | [.time[11:19], .priority, .rule, .output_fields["k8s.pod.name"]] | @tsv'
+```
+
+</details>
+
+> **⭐ ⚖️ Tu tranches** — pourquoi Falco tourne-t-il en DaemonSet ?
+> A) pour la haute disponibilité · B) il observe les appels système du noyau local : il faut un capteur par nœud · C) pour économiser la mémoire
+>
+> **⭐ 🎭 Dans la peau de l'attaquant** — tu es sur le nœud attaqué. Une alerte qui reste dans `kubectl logs` de ce nœud vaut-elle une alerte poussée dans Loki ?
 
 <details>
 <summary><strong>💡 Indice : pods <code>falco-*</code> en <code>CrashLoopBackOff</code></strong></summary>
@@ -126,18 +192,18 @@ surveiller_falco
 
 ---
 
-## Exercice 2 — Attaquer campus-app de l'intérieur et corréler (≈ 20 min)
+## Exercice 2 — Attaquer campus-app de l'intérieur et corréler
 
 ### Étape 1 — Attaquer campus-backend depuis l'intérieur
 
-Ouvre un shell dans le backend, comme un attaquant qui y a obtenu l'exécution de commandes :
+▶️ **À faire :** ouvre un shell dans le backend, comme un attaquant qui a réussi à y exécuter des commandes :
 
 ```bash
 # Shell interactif dans un pod campus-backend
 kubectl exec -it -n campus deploy/campus-backend -- sh
 ```
 
-Dans ce shell :
+▶️ **À faire :** dans ce shell, regarde ce que l'attaquant peut faire :
 
 ```bash
 # Qui suis-je ?
@@ -154,7 +220,9 @@ exit
 
 ### Étape 2 — Lancer un pod privilégié et un scan interne
 
-Ouvre `securite/module4/attaque/campus-debug-priv.yaml`, puis crée-le avec un pod ordinaire, pour comparer :
+▶️ **À faire :** ouvre `securite/module4/attaque/campus-debug-priv.yaml`, puis crée ce pod privilégié et un pod ordinaire, pour comparer ce que chacun voit de la machine :
+
+> **🔮 Ton pari** — combien de périphériques dans `/dev` pour le pod privilégié, et pour le pod ordinaire ? Note deux ordres de grandeur.
 
 ```bash
 # Le pod privilégié et un pod ordinaire
@@ -169,7 +237,7 @@ kubectl exec -n campus campus-debug -- sh -c 'ls /dev | wc -l'
 
 **Résultat attendu :** plusieurs dizaines de périphériques contre une quinzaine, et `Critical  Shell dans un conteneur privilegie` dans le terminal de surveillance.
 
-Simule maintenant la reconnaissance interne d'un attaquant installé dans le namespace :
+▶️ **À faire :** simule maintenant la reconnaissance d'un attaquant installé dans le namespace : il cherche quels services répondent autour de lui.
 
 ```bash
 # Pod de l'attaquant, avec ses outils réseau
@@ -181,13 +249,13 @@ kubectl exec -n campus campus-scan -- nmap -sT -Pn -p 5432,8080 campus-postgres 
 
 **Résultat attendu :** `5432/tcp open postgresql` et `8080/tcp open`, puis `Warning  Outil de reconnaissance reseau dans un conteneur`.
 
-> **❓ À toi de répondre**
-> 1. Le pod privilégié a été créé sans refus. Quels contrôles de l'atelier 08 l'auraient empêché ?
-> 2. Le shell privilégié est `CRITICAL`, le scan `WARNING`. Défends ce choix.
+> **⭐ 💥 Et si… les contrôles de l'atelier 08 étaient restés en place ?** Le pod privilégié a été créé sans refus : lesquels l'auraient empêché ?
+>
+> **🎭 Dans la peau de l'attaquant** — le shell privilégié est `CRITICAL`, le scan `WARNING`. Lequel te rapproche le plus du nœud ? Défends ce choix.
 
 ### Étape 3 — Exploiter les alertes routées et corréler
 
-Retrouve les alertes Falco dans Loki, puis compte-les par priorité :
+▶️ **À faire :** retrouve les alertes Falco dans Loki, puis compte-les par priorité :
 
 ```bash
 # Alertes Falco concernant campus, sur 30 minutes
@@ -196,7 +264,30 @@ logql '{source="syscall"} |= "campus"' 30 20
 logql_count 'sum by (priority) (count_over_time({source="syscall"} |= "ns=campus" [30m]))'
 ```
 
-Retrouve enfin **qui** a créé le pod privilégié, dans l'audit de l'API server. Ouvre un shell sur `k8s-control` :
+<details>
+<summary>🔧 Ce que fait <code>logql</code></summary>
+
+```bash
+# Fenêtre de recherche : des 30 dernières minutes (2e argument) à maintenant
+fin=$(date +%s); debut=$((fin - 30 * 60))
+# Requête LogQL sur l'API query_range de Loki (tunnel 3100), 20 lignes au plus (3e argument),
+# puis chaque ligne précédée de son pod (ou de sa règle Falco)
+curl -s -G http://localhost:3100/loki/api/v1/query_range --data-urlencode 'query={source="syscall"} |= "campus"' --data-urlencode "start=${debut}000000000" --data-urlencode "end=${fin}000000000" --data-urlencode "limit=20" | jq -r '.data.result[] | (.stream.pod // .stream.rule // "-") as $s | .values[] | "\($s) | \(.[1])"'
+```
+
+</details>
+
+<details>
+<summary>🔧 Ce que fait <code>logql_count</code></summary>
+
+```bash
+# Requête métrique LogQL évaluée maintenant (API query de Loki), puis « labels => valeur »
+curl -s -G http://localhost:3100/loki/api/v1/query --data-urlencode 'query=sum by (priority) (count_over_time({source="syscall"} |= "ns=campus" [30m]))' --data-urlencode "time=$(date +%s)000000000" | jq -r '.data.result[] | "\(.metric | tostring) => \(.value[1])"'
+```
+
+</details>
+
+▶️ **À faire :** retrouve enfin **qui** a créé le pod privilégié, dans l'audit de l'API server. Pour cela, ouvre un shell sur `k8s-control` :
 
 ```bash
 # Ouvrir un shell root sur le nœud k8s-control
@@ -216,14 +307,13 @@ exit
 
 **Résultat attendu :** `campus-debug-priv` créé par `kubernetes-admin` (code `201`), puis les `exec`. Tu as la chronologie complète : **qui** (audit), **quoi au niveau système** (Falco), **quel effet** (logs et métriques).
 
-> **❓ À toi de répondre**
-> Falco a-t-il bloqué l'attaque ? Qu'est-ce qui, dans ce que tu as construit aux ateliers 08 et 09, l'aurait **empêchée** ?
+> **⭐ 🪤 Question piège** — Falco a-t-il bloqué l'attaque ? Qu'est-ce qui, dans ce que tu as construit aux ateliers 08 et 09, l'aurait **empêchée** ?
 
 ---
 
-## Exercice 3 — Remédier et vérifier (≈ 10 min)
+## Exercice 3 — Remédier et vérifier
 
-Supprime les pods de test, puis déploie le chart durci avec un mot de passe aléatoire, écrit dans aucun fichier :
+▶️ **À faire :** supprime les pods de test, puis déploie le chart durci avec un mot de passe aléatoire, écrit dans aucun fichier :
 
 ```bash
 # Supprimer les pods de l'attaquant
@@ -261,7 +351,9 @@ curl -s http://localhost:8080/actuator/health
 promql 'up{namespace="campus"}'
 ```
 
-**Vérifie le cloisonnement par le vrai chemin d'entrée.** Le port-forward entre dans le pod par son interface locale : il ne traverse pas les NetworkPolicies. Active l'Ingress du chart, puis compare :
+Le port-forward entre dans le pod par son interface locale : il ne traverse pas les NetworkPolicies.
+
+▶️ **À faire :** vérifie le cloisonnement par le vrai chemin d'entrée : active l'Ingress du chart, puis compare l'accès par l'Ingress et l'accès depuis un autre namespace :
 
 ```bash
 # Activer l'Ingress (--reuse-values garde la surcouche et le mot de passe)
@@ -272,10 +364,23 @@ campus_ingress
 kubectl run test-netpol -n default --image=busybox:1.37.0 --restart=Never --rm -i --command -- wget -q -T 5 -O /dev/null http://campus-frontend.campus:8080/
 ```
 
-> **❓ À toi de répondre**
-> Lis `kubectl get ingress -n campus -o yaml` : par quels pods passe une requête `/api/dashboard` venue d'Internet, et quelle NetworkPolicy autorise chaque saut ?
+<details>
+<summary>🔧 Ce que fait <code>campus_ingress</code></summary>
 
-Rejoue l'attaque :
+```bash
+# Le portail, par l'Ingress Traefik (NodePort 30080 de k8s-control, hôte campus.local)
+curl -s -o /dev/null -w "ingress /: %{http_code}  " -H "Host: campus.local" "http://$NODE_IP:30080/"
+# L'API, par le même chemin
+curl -s -o /dev/null -w "ingress /api: %{http_code}\n" -H "Host: campus.local" "http://$NODE_IP:30080/api/departments"
+```
+
+</details>
+
+> **🕵️ Enquête** — lis `kubectl get ingress -n campus -o yaml` : par quels pods passe une requête `/api/dashboard` venue d'Internet, et quelle NetworkPolicy autorise chaque saut ?
+
+> **⭐ 🔮 Ton pari** — sur le backend durci, le scan de PostgreSQL sera-t-il encore `open` ? Et Falco le détectera-t-il encore ?
+
+▶️ **À faire :** rejoue l'attaque sur le backend durci :
 
 ```bash
 # Utilisateur, /etc/shadow et jeton dans le backend durci
@@ -289,7 +394,7 @@ kubectl delete pod campus-scan -n campus
 
 **Résultat attendu :** `uid=10001`, `Permission denied` sur `/etc/shadow`, plus de jeton, et `5432/tcp filtered`. Le scan est toujours **détecté** par Falco : l'attaque est devenue **inefficace**, pas **invisible**.
 
-> **❓ À toi de répondre**
+> **⭐ 💥 Et si… une couche manquait ?**
 > 1. Quelle couche a bloqué chaque geste ? Si l'une manquait, laquelle tiendrait encore ?
 > 2. Si `promql 'up{namespace="campus"}'` affichait `0`, quelle règle manquerait, et dans quel fichier ?
 
@@ -302,251 +407,18 @@ kubectl delete pod campus-scan -n campus
 
 ---
 
-## Exercice 4 — Atelier fil rouge : assembler en autonomie la chaîne de contrôle (≈ 50 min)
-
-**Livrable évalué :** un dépôt local `~/campus-devsecops` dont les workflows satisfont le cahier des charges, un cluster dont les maillons sont en place, et `CHAINE-CONTROLE.md` complété : **`Résultat : 14 OK, 0 KO`** à `verifier-chaine`.
-
-```mermaid
-flowchart LR
-  A[Commit / PR] --> B[Avant build<br/>Hadolint, Trivy config]
-  A --> C[Configurations<br/>helm template, Kubesec,<br/>Checkov, tfsec]
-  B --> D[Image<br/>build, Trivy image,<br/>push GHCR par digest]
-  C --> D
-  D --> E[Déploiement<br/>approbation, digest,<br/>identité CI minimale]
-  E --> F[Admission<br/>Pod Security restricted]
-  F --> G[Exécution<br/>Falco vers Loki]
-  G --> H[Supervision<br/>audit, événements,<br/>alertes Prometheus]
-  D -.-> I[Rescan quotidien<br/>des images en production]
-```
-
-### Étape 1 — Préparer le dépôt et mesurer l'état de départ (≈ 5 min)
-
-Ouvre `securite/module4/chaine/chaine-securite.yml` : c'est le pipeline **naïf** livré par l'équipe.
-
-> **❓ À toi de répondre**
-> 1. Relève tout ce qui est dangereux dans ce pipeline (secrets, tags, permissions, déploiement).
-> 2. Qu'obtient un attaquant qui compromet `actions/checkout@main`, ou n'importe quelle action tierce ?
-
-Prépare le dépôt :
-
-```bash
-# Créer le dépôt local et s'y placer (popd ramènera dans le dossier de l'atelier)
-mkdir $HOME/campus-devsecops
-pushd $HOME/campus-devsecops
-git init -b main
-# Le code, le chart durci, le Terraform corrigé, les politiques et les exceptions
-cp -r $HOME/campus-app/backend .
-cp -r $HOME/campus-app/frontend .
-cp -r $HOME/campus-app/campus-chart .
-cp -r $HOME/campus-app/securite/module4/terraform-corrige terraform
-cp -r $HOME/campus-app/securite/module4/politiques .
-cp $HOME/campus-app/securite/module4/.checkov.yaml .
-# Le pipeline naïf et le gabarit du livrable
-mkdir .github
-mkdir .github/workflows
-cp $HOME/campus-app/securite/module4/chaine/chaine-securite.yml .github/workflows/
-cp $HOME/campus-app/securite/module4/chaine/CHAINE-CONTROLE.md .
-# Revenir dans le dossier de l'atelier
-popd
-```
-
-Crée aussi, dans VS Code, un fichier vide `.trivyignore` à la racine de `~/campus-devsecops`. Puis mesure l'état de départ (le script ne modifie rien) :
-
-**Windows (PowerShell)**
-
-```powershell
-# Auto-évaluation du dépôt (lancée par Git Bash)
-.\scripts\verifier-chaine.ps1 $HOME\campus-devsecops
-```
-
-**Linux / macOS (Bash)**
-
-```bash
-# Auto-évaluation du dépôt
-bash scripts/verifier-chaine.sh ~/campus-devsecops
-```
-
-**Résultat attendu :** `Résultat : 2 OK, 12 KO`. Seuls `C11` (Falco a routé les alertes vers Loki) et `C12` (audit actif) sont au vert. Sous chaque `[KO]`, la ligne `->` donne le **premier** écart.
-
-> **❓ À toi de répondre**
-> `C11` et `C12` sont verts : la détection et la trace fonctionnent. Pourquoi cela ne suffit-il pas ?
-
-### Étape 2 — Compléter la chaîne selon le cahier des charges (≈ 35 min)
-
-| N° | Exigence | Déjà pratiqué à |
-| :--- | :--- | :--- |
-| C1 | **Avant build** : Hadolint v2.15.1 (seuil `--failure-threshold`) et Trivy config (HIGH et CRITICAL, bloquant) sur `backend/Dockerfile` ; ce Dockerfile passe Hadolint et son étape finale tourne sous un `USER` non-root | Ateliers 02 et 04 |
-| C2 | **Image** : Trivy 0.76.2 bloque sur CRITICAL corrigeable **avant** toute publication ; publication sur GHCR seulement depuis `main`, digest relevé ; un workflow `schedule:` rescanne chaque jour ; toute entrée de `.trivyignore` est justifiée et datée (`exp:`) | Ateliers 03 et 04 |
-| C3 | **Chart** : rendu avec `values-securise.yaml` et un mot de passe factice ; refus d'un mot de passe dans les `values*.yaml` ; Kubesec ≥ 10 par Deployment ; Checkov avec `.checkov.yaml` ; exceptions justifiées ; `ingress.backendDirect: false` | Ateliers 07 et 09 |
-| C4 | **IaC** : tfsec 1.28.14 (`--minimum-severity HIGH`) et `CKV2_CAMPUS_1` sur `terraform/`, et le Terraform les passe | Atelier 09 |
-| C5 | **Épinglage** : actions en `vX.Y.Z` ou par SHA, runner versionné, aucune image `:latest`, versions des 5 outils écrites ; `.github/dependabot.yml` couvre `github-actions` | Ateliers 03 et 04 |
-| C6 | **Permissions** : `permissions:` en lecture seule dans **chaque** workflow ; l'écriture job par job, là où elle sert | Atelier 04 |
-| C7 | **Aucun secret** : `.gitignore` exclut `*.pem`, `*.tfstate*`, `kubeconfig*`, `.env` ; aucun fichier suivi ne contient de secret | Ateliers 03 et 04 |
-| C8 | **Déploiement** : un job `needs:` les contrôles, soumis à l'environnement `production`, transmet l'image **par digest** ; aucun kubeconfig dans GitHub ; dans le cluster, `campus-ci-deployer` ne peut que mettre à jour un Deployment de `campus` | Atelier 06 |
-| C9 | **Production** : `campus` tourne avec le chart durci (non-root, 7 NetworkPolicies, Ingress sans route directe), et **chaque image est désignée par son digest** | Exercice 3 ; atelier 03 |
-| C10 | **Admission** : un pod privilégié est **refusé** dans `campus` | Ateliers 07 et 08 |
-| C11 | **Exécution** : Falco prêt sur chaque nœud avec les 2 règles campus, Falcosidekick prêt, alertes campus dans Loki | Exercices 1 et 2 |
-| C12 | **Traces** : audit de l'API server actif, event-exporter en marche | Atelier 10 |
-| C13 | **Alertes** : groupe `campus-securite` chargé (3 règles `ok`), cibles campus à `1`, et **une nouvelle règle** qui se déclenche quand l'admission refuse un pod | Atelier 10 |
-| C14 | **Livrable** : `CHAINE-CONTROLE.md` garde les sections, au moins 12 points de contrôle numérotés, plus aucun texte entre chevrons ni « … », cite chaque outil et l'admission, et il est **commité** | Ateliers 05 et 08 |
-
-Organise-toi en trois passes, en relançant l'auto-évaluation après chacune :
-
-1. **Le dépôt** (C1 à C8, ≈ 20 min) : corrige `.github/workflows/chaine-securite.yml`, ajoute `.gitignore`, le rescan et Dependabot, corrige `backend/Dockerfile`.
-2. **Le cluster** (C8 à C13, ≈ 10 min) : identité CI, images par digest, admission, règle d'alerte. Range tes manifests dans `~/campus-app/securite/module4/`.
-3. **Le livrable** (C14, ≈ 5 min) : complète `CHAINE-CONTROLE.md` à partir de ce que tu as réellement mis en place.
-
-> **⚠️ Ne baisse jamais un seuil et n'ajoute pas d'exception pour faire passer le script.**
-
-<details>
-<summary><strong>💡 Indice : où retrouver les briques du pipeline</strong></summary>
-
-- Hadolint, Trivy, `docker save`, la porte d'image et le digest : `image-backend.yml` de l'atelier 04. Le rescan : `rescan-production.yml` ; Dependabot : `dependabot.yml`.
-- Le rendu du chart, Kubesec, Checkov et tfsec : les commandes de l'atelier 09, dans des jobs `run:`. Sur un runner Linux, Kubesec et tfsec se téléchargent avec vérification de l'empreinte ; Checkov s'installe avec `pipx install checkov==3.4.0`.
-- L'ordre des jobs se règle avec `needs:`.
-
-</details>
-
-<details>
-<summary><strong>💡 Indice : C8 — déployer sans donner le cluster à GitHub</strong></summary>
-
-Le job de déploiement peut se limiter à **tracer** l'image approuvée (digest, commit, approbateur) dans le résumé du run ; la mise à jour se fait depuis le réseau d'administration, avec le jeton court de `campus-ci-deployer`. Le digest sort du job `image` par un `outputs:`.
-
-</details>
-
-<details>
-<summary><strong>💡 Indice : C9 — désigner les images en marche par leur digest</strong></summary>
-
-Le digest de l'image qui tourne est dans `status.containerStatuses[0].imageID` de chaque pod. Une valeur de tag de la forme `<tag>@sha256:<digest>` donne une référence valide au chart. `helm upgrade … --reuse-values` garde la surcouche et le mot de passe.
-
-</details>
-
-<details>
-<summary><strong>💡 Indice : C10 et C13 — refuser, puis alerter sur le refus</strong></summary>
-
-Un label Pod Security Admission sur `campus` (atelier 07) refuse le pod privilégié. L'API server compte chaque évaluation dans `pod_security_evaluations_total` (`decision`, `mode`) : vérifie-la avec `promql 'sum by (decision, mode) (pod_security_evaluations_total)'`, puis écris une `PrometheusRule` sur `decision="deny"` et `mode="enforce"`, sur le modèle de `campus-alertes.yaml`.
-
-</details>
-
-<details>
-<summary><strong>💡 Indice : C11 est KO alors que Falco tourne</strong></summary>
-
-Le script cherche des alertes campus dans Loki sur les **6 dernières heures**. Rejoue un geste détecté : `kubectl exec -it -n campus deploy/campus-backend -- sh`, puis `exit`.
-
-</details>
-
-### Étape 3 — Prouver la conformité et publier le livrable (≈ 10 min)
-
-Complète toutes les cases de `CHAINE-CONTROLE.md`, vérifie qu'aucun fichier sensible ne sera commité, commite, puis relance l'auto-évaluation :
-
-```bash
-# Se placer dans le dépôt
-pushd $HOME/campus-devsecops
-# Fichiers qui seraient commités : aucun kubeconfig, .pem, .env ni tfstate ne doit apparaître
-git status --short --untracked-files=all
-# Tout commiter
-git add -A
-git commit -m "chaine de controle campus : pipeline, livrable"
-# Revenir dans le dossier de l'atelier
-popd
-```
-
-**Résultat attendu :** l'auto-évaluation (même commande qu'à l'étape 1) affiche `Résultat : 14 OK, 0 KO` et `Tous les voyants sont au vert`.
-
-> **❓ À toi de répondre**
-> 1. Pourquoi le job de déploiement ne fait-il pas lui-même le `helm upgrade` ?
-> 2. Cite deux exigences que les 14 `OK` **ne prouvent pas** complètement, et comment tu les prouverais.
-> 3. L'admission (C10) n'est pas dans le pipeline : pourquoi la chaîne doit-elle la citer ? Que se passerait-il si quelqu'un déployait campus depuis son poste ?
-
-### Étape 4 — Si le temps le permet : voir la chaîne bloquer sur GitHub (≈ 10 min)
-
-Connecte-toi à GitHub avec `gh`, puis crée le dépôt **public** (les règles d'approbation sont gratuites sur un dépôt public, et ce dépôt ne contient aucun secret) :
-
-```bash
-# Se connecter à GitHub (navigateur)
-gh auth login
-# Créer le dépôt public et pousser main : la chaîne démarre
-gh repo create campus-devsecops --public --source . --remote origin --push
-# Suivre l'exécution
-gh run watch
-# Lire l'erreur du job en échec
-gh run view --log-failed
-```
-
-Crée l'environnement `production` avec toi comme approbateur : **Settings → Environments → New environment → `production` → Required reviewers → Save protection rules**.
-
-**Résultat attendu au premier passage :** la chaîne **échoue**, très probablement sur les dépendances du backend (Trivy : CRITICAL sur PostgreSQL 42.6.0 et Tomcat). Applique la correction de l'atelier 03 (Spring Boot 3.5.16, surcharges, exception datée sur Spring MVC), repousse jusqu'au vert, puis approuve le déploiement : **Actions → le run → Review deployments → production → Approve and deploy**.
-
-> **❓ À toi de répondre**
-> Le seuil Trivy est « CRITICAL corrigeable ». Que se passe-t-il le jour où une CVE CRITICAL **sans correctif** touche une dépendance ? Qui décide ?
-
-<details>
-<summary><strong>💡 Indice : le run échoue sur un autre contrôle</strong></summary>
-
-Lis la **première** erreur. Cas fréquents :
-
-- `TOOMANYREQUESTS` au téléchargement de la base Trivy : ajoute `--db-repository public.ecr.aws/aquasecurity/trivy-db:2` ;
-- `remote Maven repository returned 429` pendant `trivy fs` : monte le cache de `mvn verify` dans le conteneur Trivy (`-v "$HOME/.m2:/root/.m2:ro"`) ;
-- `denied: permission_denied: write_package` : le package GHCR appartient à un autre dépôt ; nomme l'image `ghcr.io/${GITHUB_REPOSITORY,,}/backend`.
-
-On corrige la cause, on ne baisse jamais le seuil.
-
-</details>
-
----
-
-## Ce qui vient de se passer
-
-Tu as pris campus-app tel qu'il partirait en production et tu l'as fait passer par toute la chaîne. En amont (atelier 09), les scanners ont jugé le rendu du chart et le Terraform. En aval (ateliers 10 et 11), chaque geste de l'attaquant a laissé une trace dans au moins une source centralisée, et le chart durci a rendu ces gestes **inefficaces** sans les rendre **invisibles**. Enfin, tu as assemblé seul la chaîne complète : un pipeline naïf est devenu une suite de contrôles bloquants qui publie par digest, une identité CI minimale, une admission qui refuse ce qui contourne le pipeline, et des alertes qui disent qui réagit.
-
 ## Points clés
 
 - Falco **détecte** mais ne bloque pas : la prévention vient de la configuration et de l'admission.
 - Logs (quoi), événements (pourquoi), audit (qui), métriques (combien) et Falco (quel appel système) se complètent.
 - Une alerte n'a de valeur que routée hors du nœud attaqué et corrélable.
-- Une chaîne vaut par ses **seuils bloquants**, sa **traçabilité**, et ce qui tient quand on la contourne.
-
-## Questions de réflexion
-
-1. Le frontend relaie encore `/actuator/prometheus` au public. Quelle correction, dans quel fichier ?
-2. Tu as accepté `CKV_K8S_35` (secret en variable d'environnement). Quel risque concret, et comment le supprimer ?
-3. Les audit logs restent sur le disque du control plane. Que pourrait faire un administrateur malveillant ?
-4. Quelles alertes réveilleraient quelqu'un la nuit, lesquelles attendraient le lendemain ?
 
 ## Critères de validation
 
 - [ ] Falco a émis `Terminal shell in container`, `Read sensitive file untrusted`, `Shell dans un conteneur privilegie` et `Outil de reconnaissance reseau dans un conteneur`, retrouvées dans Loki.
 - [ ] La création de `campus-debug-priv` est retrouvée dans l'audit log, avec son auteur et le code `201`.
 - [ ] Après le chart durci : `uid=10001`, `/etc/shadow` refusé, plus de jeton, `5432/tcp filtered`, et deux cibles Prometheus à `1`.
-- [ ] L'auto-évaluation passe de `2 OK, 12 KO` à `14 OK, 0 KO`, sans seuil baissé.
-- [ ] `CHAINE-CONTROLE.md` est complété et commité.
 
 ## Et après ?
 
-Le Module 5 repart des risques du Module 1 et de ta chaîne : cloisonnement, mises à jour, audits réguliers, plan de durcissement. Garde `~/campus-app/securite/module4/` et le dépôt `campus-devsecops`.
-
-<details>
-<summary><strong>Nettoyage de fin du Module 4</strong></summary>
-
-Sur `k8s-control` (shell de débogage), restaure le manifest d'avant l'audit (ton shell se coupe) :
-
-```bash
-# Restaurer le manifest d'avant l'audit
-cp /root/kube-apiserver.yaml.avant-audit /etc/kubernetes/manifests/kube-apiserver.yaml
-```
-
-Puis, sur ton poste, une fois l'API server revenu :
-
-```bash
-# Désinstaller Falco, la supervision et campus-app
-helm uninstall falco -n falco
-helm uninstall kube-prometheus-stack -n monitoring
-helm uninstall loki -n monitoring
-helm uninstall campus -n campus
-# Supprimer leurs namespaces
-kubectl delete ns falco monitoring campus --ignore-not-found
-```
-
-Le dépôt GitHub peut être supprimé après l'évaluation : `gh repo delete campus-devsecops`.
-
-</details>
+Continue avec l'**[atelier fil rouge du Module 4](../Atelier-Fil-Rouge-Module-4-Chaine-Controle/README.md)** : tu y assembles en autonomie la chaîne de contrôle de la build à la production, qui s'appuie sur la supervision, l'audit et Falco mis en place ici. Ne nettoie rien : son starter garde cet état (et le recrée si besoin).

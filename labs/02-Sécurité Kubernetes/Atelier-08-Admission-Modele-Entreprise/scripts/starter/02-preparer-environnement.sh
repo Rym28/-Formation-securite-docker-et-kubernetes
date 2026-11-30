@@ -4,8 +4,8 @@
 # Recrée l'état de fin de l'atelier 07, sans supposer qu'il a été fait :
 #   - vérifie Calico ; supprime les restes d'un passage précédent (contraintes
 #     Gatekeeper, namespaces et rôles du modèle, doublures, pods de l'auto-évaluation) ;
-#   - copie fraîche de campus-app dans ~/campus-app (ton travail est sauvegardé,
-#     et ton MODELE-RBAC-NETPOL.md est repris), avec les fichiers de l'atelier ;
+#   - copie fraîche de campus-app dans ~/campus-app (ton travail est sauvegardé),
+#     avec les fichiers de l'atelier ;
 #   - namespace campus en Pod Security restricted (enforce, warn, audit, v1.30),
 #     identités, rôles, release campus durcie, 6 NetworkPolicies.
 # Gatekeeper n'est PAS installé : c'est l'objet de l'exercice 1.
@@ -37,11 +37,7 @@ copie_campus
 cd "$APP"
 etape "Fichiers de fin d'atelier 07 et fichiers de l'atelier 08"
 cp -R "$STARTER/fichiers/." "$APP/"
-if [ -n "$SAUVEGARDE" ] && [ -f "$SAUVEGARDE/securite/MODELE-RBAC-NETPOL.md" ]; then
-  cp "$SAUVEGARDE/securite/MODELE-RBAC-NETPOL.md" securite/MODELE-RBAC-NETPOL.md
-  echo "    ton MODELE-RBAC-NETPOL.md est repris de la sauvegarde"
-fi
-mkdir -p securite/acces securite/modele && chmod 700 securite/acces
+mkdir -p securite/acces && chmod 700 securite/acces
 [ -s securite/acces/db-password ] || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > securite/acces/db-password
 chmod 600 securite/acces/db-password
 

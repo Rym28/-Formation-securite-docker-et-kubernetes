@@ -1,0 +1,34 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8scampusimagetag
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sCampusImageTag
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        package k8scampusimagetag
+
+        # Conteneurs d'un Pod ou du modèle de pod d'un workload
+        conteneurs[c] { c := input.review.object.spec.containers[_] }
+        conteneurs[c] { c := input.review.object.spec.initContainers[_] }
+        conteneurs[c] { c := input.review.object.spec.template.spec.containers[_] }
+        conteneurs[c] { c := input.review.object.spec.template.spec.initContainers[_] }
+
+        violation[{"msg": msg}] {
+          c := conteneurs[_]
+          endswith(c.image, ":latest")
+          msg := sprintf("conteneur '%v' : tag 'latest' interdit (%v)", [c.name, c.image])
+        }
+
+        violation[{"msg": msg}] {
+          c := conteneurs[_]
+          morceaux := split(c.image, "/")
+          nom := morceaux[count(morceaux) - 1]
+          not contains(nom, ":")
+          not contains(nom, "@")
+          msg := sprintf("conteneur '%v' : image sans tag explicite (%v)", [c.name, c.image])
+        }

@@ -1,0 +1,55 @@
+# Surcouche de durcissement du chart campus (ateliers 08 et 09) — aucun secret dans ce fichier
+ingress:
+  enabled: false
+  # Si l'Ingress est activé : tout passe par le frontend, seul point d'entrée exposé
+  # (/api et /actuator ne sont jamais routés directement vers le backend)
+  backendDirect: false
+
+backend:
+  serviceAccountName: campus-backend
+  image:
+    pullPolicy: Always
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+frontend:
+  serviceAccountName: campus-frontend
+  image:
+    pullPolicy: Always
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+database:
+  serviceAccountName: campus-postgres
+  image:
+    pullPolicy: Always
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]

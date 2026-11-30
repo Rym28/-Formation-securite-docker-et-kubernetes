@@ -9,7 +9,7 @@
 . (Join-Path $PSScriptRoot '..\..\..\..\_commun\starter.ps1')
 
 Test-PrerequisBase -Kubernetes
-Write-Etape "Git Bash (auto-évaluation de l'exercice 4)"
+Write-Etape "Git Bash"
 if (Test-Path (Join-Path $env:ProgramFiles 'Git\bin\bash.exe')) { Write-Ok 'Git Bash' } else { Stop-Erreur 'Git Bash introuvable : installe Git for Windows (winget install Git.Git).' }
 Install-Gh '2.65.0'
 Install-Tfsec '1.28.14'

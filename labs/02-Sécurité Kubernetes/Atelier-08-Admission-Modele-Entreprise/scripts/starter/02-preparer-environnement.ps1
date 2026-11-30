@@ -3,8 +3,8 @@
 # Recrée l'état de fin de l'atelier 07, sans supposer qu'il a été fait :
 #   - vérifie Calico ; supprime les restes d'un passage précédent (contraintes
 #     Gatekeeper, namespaces et rôles du modèle, doublures, pods de l'auto-évaluation) ;
-#   - copie fraîche de campus-app dans $HOME\campus-app (ton travail est sauvegardé,
-#     et ton MODELE-RBAC-NETPOL.md est repris), avec les fichiers de l'atelier ;
+#   - copie fraîche de campus-app dans $HOME\campus-app (ton travail est sauvegardé),
+#     avec les fichiers de l'atelier ;
 #   - namespace campus en Pod Security restricted (enforce, warn, audit, v1.30),
 #     identités, rôles, release campus durcie, 6 NetworkPolicies.
 # Gatekeeper n'est PAS installé : c'est l'objet de l'exercice 1.
@@ -38,11 +38,7 @@ $sauvegarde = New-CopieCampus
 Set-Location $App
 Write-Etape "Fichiers de fin d'atelier 07 et fichiers de l'atelier 08"
 Copy-Contenu $Fichiers $App
-if ($sauvegarde -and (Test-Path "$sauvegarde\securite\MODELE-RBAC-NETPOL.md")) {
-  Copy-Item "$sauvegarde\securite\MODELE-RBAC-NETPOL.md" securite\MODELE-RBAC-NETPOL.md -Force
-  Write-Host '    ton MODELE-RBAC-NETPOL.md est repris de la sauvegarde'
-}
-New-Item -ItemType Directory -Force -Path securite\acces, securite\modele | Out-Null
+New-Item -ItemType Directory -Force -Path securite\acces | Out-Null
 if (-not (Test-Path securite\acces\db-password)) {
   $octets = New-Object byte[] 16
   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($octets)
