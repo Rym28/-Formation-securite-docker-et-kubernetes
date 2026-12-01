@@ -25,7 +25,7 @@ verifier_calico
 liberer_ressources
 
 etape "Restes d'un passage précédent"
-for p in "$HOME"/campus-app/securite/module5/dispo-*.pid; do [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null; done
+for p in "$HOME"/campus-app/securite/module5/dispo-*.pid; do [ -f "$p" ] || continue; kill "$(cat "$p")" 2>/dev/null || true; rm -f "$p"; done
 pkill -f "port-forward svc/campus-frontend" 2>/dev/null || true
 kubectl delete pod sonde -n autre-equipe --ignore-not-found >/dev/null 2>&1 || true
 for n in $(kubectl get nodes -o name); do kubectl uncordon "$n" >/dev/null; done

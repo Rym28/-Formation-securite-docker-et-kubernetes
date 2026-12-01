@@ -151,6 +151,8 @@ function global:Invoke-DockerBench {
   docker run --rm --net host --pid host --userns host --cap-add audit_control -v /var/run/docker.sock:/var/run/docker.sock:ro -v /etc:/etc:ro -v "$($global:M5):/sortie" formation/docker-bench-security:1.6.0 @args
 }
 function global:bench_conteneur([string]$Nom) {
+  # Docker Bench ajoute au journal existant : on repart d'un journal vide
+  Remove-Item (Join-Path $global:M5 "docker-bench-$Nom.log") -ErrorAction SilentlyContinue
   Invoke-DockerBench -c container_runtime -i campus-pg-audit -l "/sortie/docker-bench-$Nom.log" *> $null
   $warn = Get-Content (Join-Path $global:M5 "docker-bench-$Nom.log") | ForEach-Object { $_ -replace '\x1b\[[0-9;]*m', '' } | Where-Object { $_ -match '^\[WARN\] \d' }
   $warn; "=> $(@($warn).Count) contrôles en WARN"

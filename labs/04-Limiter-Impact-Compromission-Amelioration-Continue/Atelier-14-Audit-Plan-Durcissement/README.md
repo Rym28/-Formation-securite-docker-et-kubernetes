@@ -228,6 +228,8 @@ bench_conteneur avant
 <summary>🔧 Ce que fait <code>bench_conteneur</code></summary>
 
 ```bash
+# Repartir d'un journal vide (Docker Bench ajoute à la fin d'un journal existant)
+rm -f ~/campus-app/securite/module5/docker-bench-avant.log
 # Docker Bench 1.6.0, avec accès en lecture à l'hôte Docker : section container_runtime (5) sur campus-pg-audit,
 # journal écrit dans securite/module5/docker-bench-avant.log
 docker run --rm --net host --pid host --userns host --cap-add audit_control -v /var/run/docker.sock:/var/run/docker.sock:ro -v /etc:/etc:ro -v "$HOME/campus-app/securite/module5:/sortie" formation/docker-bench-security:1.6.0 -c container_runtime -i campus-pg-audit -l /sortie/docker-bench-avant.log

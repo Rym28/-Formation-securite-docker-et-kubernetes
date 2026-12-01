@@ -142,6 +142,7 @@ _docker_bench() {
     formation/docker-bench-security:1.6.0 "$@"
 }
 bench_conteneur() {
+  rm -f "$M5/docker-bench-$1.log"   # Docker Bench ajoute au journal existant : on repart d'un journal vide
   _docker_bench -c container_runtime -i campus-pg-audit -l "/sortie/docker-bench-$1.log" >/dev/null 2>&1
   sed 's/\x1b\[[0-9;]*m//g' "$M5/docker-bench-$1.log" | grep -E '^\[WARN\] [0-9]' | tee /dev/stderr | wc -l | sed 's/^ */=> /; s/$/ contrôles en WARN/'
 }

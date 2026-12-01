@@ -247,7 +247,7 @@ helm upgrade campus ~/campus-app/campus-chart -n campus -f ~/campus-app/campus-c
 
 ```bash
 # Arrêter la boucle de la sonde
-kill "$(cat ~/campus-app/securite/module5/dispo-maj.pid)"
+kill "$(cat ~/campus-app/securite/module5/dispo-maj.pid)"; rm -f ~/campus-app/securite/module5/dispo-maj.pid
 # Compter les réponses par code HTTP (« 600 200 » ; la fonction l'affiche sous la forme « 600 x HTTP 200 »)
 sort ~/campus-app/securite/module5/dispo-maj.log | uniq -c
 ```
