@@ -95,7 +95,13 @@ installer_binaire() {
   bin_au_path
   tmp=$(mktemp -d)
   fichier="$tmp/$(basename "$url")"
-  curl -fsSL -o "$fichier" "$url"
+  # Trois tentatives : un incident réseau passager ne doit pas arrêter toute la préparation
+  local essai
+  for essai in 1 2 3; do
+    curl -fsSL -o "$fichier" "$url" && break
+    [ "$essai" = 3 ] && erreur "téléchargement de $nom impossible ($url) : vérifie le réseau, puis relance le script"
+    sleep 3
+  done
   if [ -n "$sommes" ]; then
     attendu=$(curl -fsSL "$sommes" | awk -v f="$(basename "$url")" '$2==f || $2=="*"f {print $1; exit}')
     [ -n "$attendu" ] || erreur "empreinte de $(basename "$url") absente de $sommes"

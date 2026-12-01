@@ -94,7 +94,11 @@ function Install-Binaire([string]$Nom, [string]$Url, [string]$Exe, [string]$Sha2
   New-Item -ItemType Directory -Path $tmp | Out-Null
   try {
     $archive = Join-Path $tmp ([IO.Path]::GetFileName($Url))
-    Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $archive
+    # Trois tentatives : un incident réseau passager ne doit pas arrêter toute la préparation
+    for ($essai = 1; $essai -le 3; $essai++) {
+      try { Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $archive; break }
+      catch { if ($essai -eq 3) { Stop-Erreur "téléchargement de $Nom impossible ($Url) : vérifie le réseau, puis relance le script" }; Start-Sleep 3 }
+    }
     if ($FichierSommes) {
       $sommes = (Invoke-WebRequest -UseBasicParsing -Uri $FichierSommes).Content
       if ($sommes -is [byte[]]) { $sommes = [Text.Encoding]::UTF8.GetString($sommes) }
