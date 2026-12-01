@@ -89,6 +89,8 @@ curl -s -o /dev/null -w "ingress /api: %{http_code}\n" -H "Host: campus.local" "
 pkill -f "port-forward svc/campus-frontend"
 # Tunnel localhost:8080 vers le Service campus-frontend, en arrière-plan
 kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
+# Laisser au tunnel le temps de s'ouvrir (la fonction attend jusqu'à 15 s qu'il réponde)
+sleep 3
 # Tester le portail puis l'API à travers le tunnel (codes HTTP)
 curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
 curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departments

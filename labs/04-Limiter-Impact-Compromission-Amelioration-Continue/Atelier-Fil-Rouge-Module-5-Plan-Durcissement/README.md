@@ -64,6 +64,8 @@ source scripts/starter/env.sh
 <summary>🔧 Ce que fait <code>kube_bench avant</code> (lancé par le starter)</summary>
 
 ```bash
+# Supprimer le job du même nom s'il existe (le starter l'a déjà lancé une fois)
+kubectl delete job kube-bench-avant -n audit --ignore-not-found
 # Créer un job à partir du CronJob kube-bench-hebdo (namespace audit), et attendre sa fin
 kubectl create job kube-bench-avant --from=cronjob/kube-bench-hebdo -n audit
 kubectl wait --for=condition=complete job/kube-bench-avant -n audit --timeout=180s

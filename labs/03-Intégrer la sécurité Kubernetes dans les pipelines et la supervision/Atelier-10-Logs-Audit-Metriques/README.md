@@ -60,6 +60,8 @@ campus_pf
 ```bash
 # Ouvrir un tunnel du port 8080 du poste vers le Service campus-frontend (namespace campus), en arrière-plan
 kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
+# Laisser au tunnel le temps de s'ouvrir (la fonction attend jusqu'à 15 s qu'il réponde)
+sleep 3
 # Code HTTP de la page d'accueil, servie par le frontend
 curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
 # Code HTTP de l'API, relayée par le frontend vers le backend
@@ -112,6 +114,8 @@ pf_loki
 ```bash
 # Ouvrir un tunnel du port 3100 du poste vers le Service loki (namespace monitoring), en arrière-plan
 kubectl port-forward -n monitoring svc/loki 3100:3100 &
+# Laisser au tunnel le temps de s'ouvrir
+sleep 3
 # Loki est-il prêt à répondre ? (affiche ready)
 curl -s http://localhost:3100/ready
 ```

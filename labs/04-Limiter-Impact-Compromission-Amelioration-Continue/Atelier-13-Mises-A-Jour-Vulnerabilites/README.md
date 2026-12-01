@@ -66,6 +66,8 @@ campus_pf
 pkill -f "port-forward svc/campus-frontend"
 # Tunnel localhost:8080 vers le Service campus-frontend, en arrière-plan
 kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
+# Laisser au tunnel le temps de s'ouvrir (la fonction attend jusqu'à 15 s qu'il réponde)
+sleep 3
 # Tester le portail puis l'API à travers le tunnel (codes HTTP)
 curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
 curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departments
@@ -244,7 +246,7 @@ helm upgrade campus ~/campus-app/campus-chart -n campus -f ~/campus-app/campus-c
 ```bash
 # Arrêter la boucle de la sonde
 kill "$(cat ~/campus-app/securite/module5/dispo-maj.pid)"
-# Compter les réponses par code HTTP (affiché sous la forme « 600 x HTTP 200 »)
+# Compter les réponses par code HTTP (« 600 200 » ; la fonction l'affiche sous la forme « 600 x HTTP 200 »)
 sort ~/campus-app/securite/module5/dispo-maj.log | uniq -c
 ```
 
@@ -588,7 +590,7 @@ kubectl get nodes
 <summary>🔧 Ce que fait <code>bilan_sonde_noeud</code></summary>
 
 ```bash
-# Codes HTTP écrits par le pod sonde dans ses logs, comptés par valeur (« 358 x HTTP 200 »…)
+# Codes HTTP écrits par le pod sonde dans ses logs, comptés par valeur (« 358 200 » ; la fonction affiche « 358 x HTTP 200 »)
 kubectl logs sonde -n autre-equipe | sort | uniq -c
 ```
 

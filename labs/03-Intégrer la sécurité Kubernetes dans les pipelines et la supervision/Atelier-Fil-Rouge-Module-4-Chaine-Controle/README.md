@@ -70,6 +70,8 @@ promql 'up{namespace="campus"}'
 kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
 # Tunnel localhost:3100 vers le Service loki du namespace monitoring, en arrière-plan
 kubectl port-forward -n monitoring svc/loki 3100:3100 &
+# Laisser aux tunnels le temps de s'ouvrir
+sleep 3
 # Loki est-il prêt ? (attendu : ready)
 curl -s http://localhost:3100/ready
 # Tunnel localhost:9090 vers le Service Prometheus de kube-prometheus-stack, en arrière-plan

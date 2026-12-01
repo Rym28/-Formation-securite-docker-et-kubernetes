@@ -69,6 +69,8 @@ promql 'up{namespace="campus"}'
 pkill -f "port-forward svc/campus-frontend"
 # Tunnel localhost:8080 vers le Service campus-frontend, en arrière-plan
 kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
+# Laisser au tunnel le temps de s'ouvrir (la fonction attend jusqu'à 15 s qu'il réponde)
+sleep 3
 # Tester le portail puis l'API à travers le tunnel (codes HTTP)
 curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
 curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departments
@@ -82,6 +84,8 @@ curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departme
 ```bash
 # Tunnel localhost:3100 vers le Service loki du namespace monitoring, en arrière-plan
 kubectl port-forward -n monitoring svc/loki 3100:3100 &
+# Laisser au tunnel le temps de s'ouvrir
+sleep 3
 # Loki est-il prêt ? (attendu : ready)
 curl -s http://localhost:3100/ready
 ```
@@ -272,7 +276,7 @@ logql_count 'sum by (priority) (count_over_time({source="syscall"} |= "ns=campus
 fin=$(date +%s); debut=$((fin - 30 * 60))
 # Requête LogQL sur l'API query_range de Loki (tunnel 3100), 20 lignes au plus (3e argument),
 # puis chaque ligne précédée de son pod (ou de sa règle Falco)
-curl -s -G http://localhost:3100/loki/api/v1/query_range --data-urlencode 'query={source="syscall"} |= "campus"' --data-urlencode "start=${debut}000000000" --data-urlencode "end=${fin}000000000" --data-urlencode "limit=20" | jq -r '.data.result[] | (.stream.pod // .stream.rule // "-") as $s | .values[] | "\($s) | \(.[1])"'
+curl -s -G http://localhost:3100/loki/api/v1/query_range --data-urlencode 'query={source="syscall"} |= "campus"' --data-urlencode "start=${debut}000000000" --data-urlencode "end=${fin}000000000" --data-urlencode "limit=20" --data-urlencode "direction=forward" | jq -r '.data.result[] | (.stream.pod // .stream.rule // "-") as $s | .values[] | "\($s) | \(.[1])"'
 ```
 
 </details>

@@ -72,6 +72,8 @@ campus_ingress
 pkill -f "port-forward svc/campus-frontend"
 # Ouvrir un tunnel en arrière-plan : localhost:8080 -> Service campus-frontend du namespace campus
 kubectl port-forward svc/campus-frontend 8080:8080 -n campus &
+# Laisser au tunnel le temps de s'ouvrir (la fonction attend jusqu'à 15 s qu'il réponde)
+sleep 3
 # Code HTTP de la page d'accueil (frontend)
 curl -s -o /dev/null -w "frontend: %{http_code}  " http://localhost:8080/
 # Code HTTP de l'API (le frontend relaie /api vers le backend)
