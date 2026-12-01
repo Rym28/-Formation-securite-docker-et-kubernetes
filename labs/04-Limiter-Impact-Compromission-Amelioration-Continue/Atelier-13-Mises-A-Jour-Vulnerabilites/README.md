@@ -126,6 +126,8 @@ top_cve
 <summary>🔧 Ce que fait <code>scanner_images</code></summary>
 
 ```bash
+# Dossier des rapports JSON
+mkdir -p ~/campus-app/securite/module5/trivy
 # Pour chaque image exécutée dans campus (sans doublons)…
 for img in $(kubectl get pods -n campus -o jsonpath='{range .items[*]}{.spec.containers[*].image}{"\n"}{end}' | sort -u); do
   # … un rapport JSON par image dans securite/module5/trivy/
