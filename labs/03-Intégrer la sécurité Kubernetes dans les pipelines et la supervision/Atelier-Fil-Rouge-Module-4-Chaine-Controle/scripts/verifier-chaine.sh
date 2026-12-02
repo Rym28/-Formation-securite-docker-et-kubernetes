@@ -336,7 +336,7 @@ c13() {  # Alertes Prometheus : cibles campus, règles campus, refus d'admission
     || { r "le groupe de règles campus-securite (3 règles en état ok) n'est pas chargé"; return 1; }
   printf '%s' "$regles" | jq -e '[.data.groups[].rules[] | select(.type=="alerting" and .health=="ok")
         | select(.query|test("pod_security_evaluations_total|apiserver_admission_webhook_rejection"))] | length >= 1' >/dev/null 2>&1 \
-    || { r "aucune règle d'alerte chargée sur les refus d'admission (Pod Security ou webhook)"; return 1; }
+    || { r "aucune règle d'alerte chargée sur les refus d'admission (Pod Security ou webhook) ; si tu viens de l'appliquer, relance dans une minute : Prometheus la recharge"; return 1; }
   up=$(prom_q 'sum(up{namespace="campus"})' | jq -r '.data.result[0].value[1] // 0' 2>/dev/null)
   [ "${up:-0}" -ge 1 ] 2>/dev/null || { r "aucune cible campus à 1 dans Prometheus (ServiceMonitor ou NetworkPolicy backend-depuis-monitoring)"; return 1; }
 }

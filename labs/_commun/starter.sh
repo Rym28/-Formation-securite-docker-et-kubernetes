@@ -269,7 +269,8 @@ if command -v cygpath >/dev/null 2>&1; then   # Git Bash sous Windows
 fi
 TMP_EXTRA=()
 if [ -n "\${TMPDIR:-}" ] && [ "\${TMPDIR%/}" != /tmp ]; then TMP_EXTRA=(-v "\${TMPDIR%/}:\${TMPDIR%/}"); fi
-exec docker run --rm -i -v "\$HOME:\$HOME" -v /tmp:/tmp "\${TMP_EXTRA[@]}" -w "\$PWD" $2 "\$@"
+# Linux, macOS : le conteneur tourne sous ton identité, sinon il ne lit pas tes fichiers (droits 700/750)
+exec docker run --rm -i --user "\$(id -u):\$(id -g)" -e HOME=/tmp -v "\$HOME:\$HOME" -v /tmp:/tmp "\${TMP_EXTRA[@]}" -w "\$PWD" $2 "\$@"
 FIN
   chmod 0755 "$1"
 }

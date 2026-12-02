@@ -1,6 +1,6 @@
 #!/bin/bash
 # Exécuté sur k8s-control par le starter (pod de débogage du nœud, chroot /host).
-# Active l'audit de l'API server avec la politique de l'atelier 10 (insérée à la place de @POLITIQUE@).
+# Active l'audit de l'API server avec la politique de l'atelier 10 (insérée par le starter dans le bloc « cat > policy.yaml » ci-dessous).
 # Sans effet si l'audit est déjà actif. Le manifest est préparé à part, puis copié d'un coup.
 set -e
 M=/etc/kubernetes/manifests/kube-apiserver.yaml
