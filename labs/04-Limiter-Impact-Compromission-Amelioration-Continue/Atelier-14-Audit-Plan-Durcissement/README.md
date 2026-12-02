@@ -116,7 +116,7 @@ grep "^\[FAIL\]" ~/campus-app/securite/module5/kube-bench-avant.txt
 
 </details>
 
-**Résultat attendu :** un résumé `N checks PASS / N checks FAIL / N checks WARN / N checks INFO`, et une dizaine de FAIL : profilage activé, absence de journaux d'audit, propriété du répertoire etcd…
+**Résultat attendu :** un résumé `N checks PASS / N checks FAIL / N checks WARN / N checks INFO`, et une vingtaine de FAIL (18 ou 19 selon l'installation du cluster) : profilage activé, absence de journaux d'audit, propriété du répertoire etcd…
 
 > **💡** kube-bench v0.8.0 embarque le benchmark `cis-1.9` (Kubernetes 1.27 à 1.29), le plus proche du cluster 1.30 : le CronJob le force avec `--benchmark`.
 
