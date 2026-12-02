@@ -72,9 +72,7 @@ bash scripts/starter/02-preparer-environnement.sh
 > 1. Relève dans le Dockerfile tout ce qui contredit les ateliers 02 et 03 (image de base, `ADD`, utilisateur, secret, outils installés, ports).
 > 2. Dans `app.py`, comment l'application lit-elle le mot de passe SMTP ? Quelles deux sources accepte-t-elle ?
 
-▶️ **À faire :** ouvre aussi le script d'auto-évaluation `scripts/verifier-dockerfile.sh` (dans le dossier de l'atelier).
-
-> **🕵️ Enquête** — le script vérifie 13 exigences en trois groupes : lesquels ? Quelles exigences demandent de **lancer** l'image pour être vérifiées ?
+▶️ **À faire :** ouvre aussi le script d'auto-évaluation `scripts/verifier-dockerfile.sh` (dans le dossier de l'atelier) et repère ses trois groupes d'exigences.
 
 ▶️ **À faire :** construis l'image livrée, puis fais-la analyser par Hadolint et par Trivy :
 
@@ -126,9 +124,6 @@ bash scripts/verifier-dockerfile.sh ~/campus-app/notifier/Dockerfile campus-noti
 
 > **⭐ 🕵️ Enquête**
 > 1. Hadolint et Trivy ne voient pas les mêmes problèmes. Cite un problème que seul l'un des deux peut voir.
->
-> **🎭 Dans la peau de l'attaquant** — tu viens de récupérer l'image sur un registre.
-> 2. Le mot de passe SMTP est « factice ». Avec une commande de l'atelier 03, montre que tu peux le lire.
 
 ### Étape 2 — Durcir le Dockerfile selon le cahier des charges
 
@@ -253,6 +248,16 @@ docker rm -f notifier-durci
 > 1. Parmi les 13 exigences, lesquelles un **relecteur humain** aurait pu laisser passer, et lesquelles seule l'**exécution** permet de vérifier ? Qu'en déduis-tu pour un pipeline ?
 > 2. Une exigence ne figure dans aucun outil standard : laquelle ? Comment l'intégrerais-tu quand même à ta politique ?
 
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — le script vérifie 13 exigences en trois groupes : lesquels ? Quelles exigences demandent de **lancer** l'image pour être vérifiées ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 1)* — tu viens de récupérer l'image sur un registre.
+> 2. Le mot de passe SMTP est « factice ». Avec une commande de l'atelier 03, montre que tu peux le lire.
+
+</details>
+
 ---
 
 ## Exercice 2 — Définir la politique de scan adaptée
@@ -266,12 +271,6 @@ docker rm -f notifier-durci
 - atelier 04 : les quatre moments de scan ;
 - exercice 1 : le cas d'une CVE dans un paquet de l'image de base.
 
-> **🪤 Question piège**
-> 1. Pourquoi `campus-frontend` (classe A) mérite-t-il un seuil plus strict que `campus-notifier` (classe B), alors que le notifier manipule des adresses e-mail ?
->
-> **💥 Et si… une exception expirait cette nuit ?**
-> 2. Que se passe-t-il dans le pipeline le lendemain de la date `exp:` d'une exception ? Qui doit être prévenu avant ?
->
 > **⭐ ⚖️ Tu tranches** — 3. Une même personne peut-elle corriger une CVE bloquante **et** approuver l'exception qui la contourne ?
 > A) oui, c'est elle qui connaît le mieux le sujet · B) non : celui qui contourne ne valide pas son propre contournement · C) oui, si la mise en production est urgente
 
@@ -279,6 +278,17 @@ docker rm -f notifier-durci
 <summary><strong>💡 Indice : par où commencer ?</strong></summary>
 
 Remplis d'abord ce que tu sais **déjà** contrôler : section 2 (Hadolint, DS-0002, digest), section 3 (les moments de l'atelier 04), section 4 (CRITICAL avec correctif). Tu verras alors ce qui manque : seuils par classe, épinglage des actions par SHA, approbation des exceptions.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🪤 Question piège**
+> 1. Pourquoi `campus-frontend` (classe A) mérite-t-il un seuil plus strict que `campus-notifier` (classe B), alors que le notifier manipule des adresses e-mail ?
+
+> **💥 Et si… une exception expirait cette nuit ?**
+> 2. Que se passe-t-il dans le pipeline le lendemain de la date `exp:` d'une exception ? Qui doit être prévenu avant ?
 
 </details>
 

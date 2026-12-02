@@ -124,8 +124,6 @@ gh repo create campus-app-securite --private --source . --push
 
 ▶️ **À faire :** autorise ce dépôt à publier dans le package `campus-backend`, s'il existe déjà (atelier 03) : **Packages → campus-backend → Package settings → Manage Actions access → Add repository → `campus-app-securite`, rôle Write**.
 
-> **🕵️ Enquête** — quels scopes affiche `gh auth status` ? Sont-ils plus larges que nécessaire pour pousser du code ? Que proposerais-tu en entreprise ?
->
 > **⭐ 💥 Et si… `secrets/db_password` était commité, puis supprimé dans un commit suivant ?** Que se passerait-il ? Fais le parallèle avec les couches d'image.
 
 <details>
@@ -187,6 +185,13 @@ gh run watch
 <summary><strong>💡 Indice : Trivy échoue au téléchargement de sa base</strong></summary>
 
 En cas de `TOOMANYREQUESTS`, ajoute `--db-repository public.ecr.aws/aquasecurity/trivy-db:2` aux commandes `image` du workflow.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — quels scopes affiche `gh auth status` ? Sont-ils plus larges que nécessaire pour pousser du code ? Que proposerais-tu en entreprise ?
 
 </details>
 

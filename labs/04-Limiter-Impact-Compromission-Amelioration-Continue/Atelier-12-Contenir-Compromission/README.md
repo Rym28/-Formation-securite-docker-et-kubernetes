@@ -110,11 +110,8 @@ kubectl rollout status deployment/web -n autre-equipe
 
 ### Étape 2 — Simuler la compromission de campus-backend
 
-▶️ **À faire :** ouvre `securite/module5/rayon-impact.sh`.
+▶️ **À faire :** ouvre `securite/module5/rayon-impact.sh` dans VS Code et repère les questions qu'il pose au pod.
 
-> **🕵️ Enquête — lis le script comme un auditeur**
-> Quelles questions pose-t-il au pod ? Pourquoi aucune ne casse rien ? Et il tourne où : sur ton poste, ou dans le pod ?
->
 > **⭐ 🔮 Ton pari** — sur les cinq connexions testées, combien seront `OUVERT` ? Note ton chiffre avant de lancer.
 
 ▶️ **À faire :** lance l'attaque. La fonction `rayon_impact` envoie le script dans le pod backend, l'exécute comme le ferait l'attaquant et garde le résultat dans `securite/module5/rayon-avant.txt` :
@@ -155,6 +152,14 @@ curl -s -H "Host: campus.local" "http://${NODE_IP}:30080/actuator/health"
 > 2. Quelles routes de l'Ingress te mènent **directement** au backend ? Que t'apprend `/actuator/health`, sans même te connecter ?
 > 3. **Déjà vu !** Quel risque de ton `RISQUES.md` (atelier 01) vient de se réaliser, cette fois dans Kubernetes ?
 
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête — lis le script comme un auditeur** *(étape 2)*
+> Quelles questions pose-t-il au pod ? Pourquoi aucune ne casse rien ? Et il tourne où : sur ton poste, ou dans le pod ?
+
+</details>
+
 ---
 
 ## Exercice 2 — Poser les garde-fous du namespace
@@ -174,9 +179,7 @@ kubectl label namespace campus --overwrite pod-security.kubernetes.io/enforce=ba
 > **⭐ ⚖️ Tu tranches** — pourquoi `baseline` en enforce, et pas directement `restricted` ?
 > A) `restricted` n'existe pas en 1.30 · B) le backend d'origine tourne en root : `restricted` bloquerait la recréation de ses pods · C) `baseline` est plus strict
 
-▶️ **À faire :** ouvre `securite/module5/namespace-campus.yaml`.
-
-> **🕵️ Enquête** — que plafonne le ResourceQuota ? Et que fait le LimitRange d'un conteneur qui ne déclare rien ?
+▶️ **À faire :** ouvre `securite/module5/namespace-campus.yaml` dans VS Code et repère ce que plafonne le ResourceQuota et ce que le LimitRange impose à un conteneur qui ne déclare rien.
 
 ▶️ **À faire :** applique ce fichier, puis retire au ServiceAccount `default` son jeton monté automatiquement (fichier `sa-default-sans-jeton.yaml`) :
 
@@ -219,6 +222,13 @@ kubectl delete deployment inondation -n campus
 > **⭐ ⚖️ Tu tranches** — en quoi ce ResourceQuota limite-t-il le rayon d'impact ?
 > A) Il coupe le réseau · B) l'attaquant ne peut pas consommer assez pour priver les autres namespaces · C) il chiffre les données
 
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — que plafonne le ResourceQuota ? Et que fait le LimitRange d'un conteneur qui ne déclare rien ?
+
+</details>
+
 ---
 
 ## Exercice 3 — Réappliquer le durcissement du Module 3 et ajouter la résilience
@@ -228,8 +238,6 @@ kubectl delete deployment inondation -n campus
 ▶️ **À faire :** ouvre dans VS Code le durcissement du Module 3, que le starter a remis dans ta copie : les templates paramétrables, `campus-chart/values-securise.yaml`, `securite/serviceaccounts.yaml` et `securite/netpol-campus.yaml`.
 
 > **⭐ 🪤 Question piège** — quelle ligne de ce durcissement fait passer « Mots de passe en env » à 0 ?
->
-> **🕵️ Enquête** — dans `allow-dns-egress`, `namespaceSelector` et `podSelector` sont dans le même élément de `to`. Que signifie-t-il ? Et si on ajoutait un seul tiret devant `podSelector` ?
 
 ### Étape 2 — Ajouter la résilience
 
@@ -303,7 +311,14 @@ curl -s -H "Host: campus.local" "http://${NODE_IP}:30080/actuator/health"
 
 > **💡 Prometheus dans `monitoring` ?** Si kube-prometheus-stack tourne encore (atelier 10), applique aussi `securite/netpol-campus-prometheus.yaml`, qui ouvre ce seul flux.
 
-> **💥 Et si… quelqu'un remettait `ingress.backendDirect: true` ?** Avec ces NetworkPolicies, que renverrait `/api/dashboard` par l'Ingress ? Et pourquoi vaut-il mieux garder `false` qu'ouvrir `traefik → backend:8080` ?
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — dans `allow-dns-egress`, `namespaceSelector` et `podSelector` sont dans le même élément de `to`. Que signifie-t-il ? Et si on ajoutait un seul tiret devant `podSelector` ?
+
+> **💥 Et si… quelqu'un remettait `ingress.backendDirect: true` ?** *(étape 3)* Avec ces NetworkPolicies, que renverrait `/api/dashboard` par l'Ingress ? Et pourquoi vaut-il mieux garder `false` qu'ouvrir `traefik → backend:8080` ?
+
+</details>
 
 ---
 

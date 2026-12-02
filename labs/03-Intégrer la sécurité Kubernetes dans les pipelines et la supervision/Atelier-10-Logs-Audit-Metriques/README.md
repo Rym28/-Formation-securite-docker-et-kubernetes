@@ -74,12 +74,19 @@ curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departme
 
 ▶️ **À faire :** ouvre `~/campus-app` dans **VS Code**. Les fichiers de l'atelier sont dans `securite/module4/` : `outils.ps1` / `outils.sh` (les fonctions), `loki-values.yaml`, `event-exporter.yaml`, `audit/policy.yaml`, `kps-values.yaml`, `campus-servicemonitor.yaml`, `campus-alertes.yaml`.
 
-> **🕵️ Enquête** — ouvre `securite/module4/outils.ps1` (ou `outils.sh`). Que fait `logql` ? Quelle API appelle-t-il, et quelle fenêtre de temps interroge-t-il ?
+▶️ **À faire :** ouvre `securite/module4/outils.ps1` (ou `outils.sh`) dans VS Code et repère la fonction `logql`.
 
 <details>
 <summary><strong>Repartir de zéro</strong></summary>
 
 Relance `02-preparer-environnement` : il retire Loki, kube-prometheus-stack et Falco, et redéploie campus-app d'origine. L'audit de l'API server, s'il est déjà actif, est conservé.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 0)* — ouvre `securite/module4/outils.ps1` (ou `outils.sh`). Que fait `logql` ? Quelle API appelle-t-il, et quelle fenêtre de temps interroge-t-il ?
 
 </details>
 
@@ -92,10 +99,6 @@ Promtail (un DaemonSet) lit `/var/log/pods/` sur chaque nœud et pousse vers Lok
 ### Étape 1 — Installer Loki
 
 ▶️ **À faire :** ouvre `securite/module4/loki-values.yaml`.
-
-> **🕵️ Enquête**
-> 1. Pourquoi Grafana est-il désactivé ici ? Pourquoi `isDefault: false` ?
-> 2. Pourquoi des `requests` et `limits` sur Loki et Promtail ?
 
 ▶️ **À faire :** installe Loki, puis ouvre son accès par port-forward. Loki reste en `ClusterIP` : en NodePort, il serait publié sur l'IP publique des nœuds, sans authentification.
 
@@ -242,6 +245,15 @@ Le port-forward Loki tourne-t-il (`pf_loki` doit répondre `ready`) ? As-tu char
 
 </details>
 
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)*
+> 1. Pourquoi Grafana est-il désactivé ici ? Pourquoi `isDefault: false` ?
+> 2. Pourquoi des `requests` et `limits` sur Loki et Promtail ?
+
+</details>
+
 ---
 
 ## Exercice 2 — Centraliser les événements du cluster (facultatif)
@@ -266,11 +278,7 @@ kubectl events -n campus --types=Warning
 
 **Résultat attendu :** `Failed` / `ErrImagePull` / `BackOff` sur `pod/campus-image-inconnue`.
 
-> **💥 Et si… ce n'était pas une faute de frappe ?** Pourquoi un `ErrImagePull` sur une image au nom presque correct est-il un signal de **sécurité** ?
-
 ▶️ **À faire :** ouvre `securite/module4/event-exporter.yaml` : il déploie un collecteur qui écrit les événements sur sa sortie standard, que Promtail collectera.
-
-> **🕵️ Enquête** — le manifest officiel d'event-exporter donne `get/list/watch` sur `*/*`. Que donne celui-ci ? Que fait `omitLookup: true` ?
 
 ▶️ **À faire :** déploie-le, puis vérifie qu'il ne peut pas lire les Secrets :
 
@@ -304,7 +312,16 @@ kubectl delete pod campus-image-inconnue -n campus
 
 **Résultat attendu :** `Failed campus-image-inconnue : Failed to pull image "regaieg/campus:backend-9.9.9-inexistant"…`.
 
-> **🎭 Dans la peau de l'attaquant** — le collecteur est lui-même une cible. Tu le compromets : que fais-tu avec le manifest officiel, puis avec le tien ?
+<details>
+<summary>💬 Pour aller plus loin : 3 questions d'approfondissement</summary>
+
+> **💥 Et si… ce n'était pas une faute de frappe ?** *(événement suspect)* Pourquoi un `ErrImagePull` sur une image au nom presque correct est-il un signal de **sécurité** ?
+
+> **🕵️ Enquête** *(lecture de event-exporter.yaml)* — le manifest officiel d'event-exporter donne `get/list/watch` sur `*/*`. Que donne celui-ci ? Que fait `omitLookup: true` ?
+
+> **🎭 Dans la peau de l'attaquant** *(événement retrouvé dans Loki)* — le collecteur est lui-même une cible. Tu le compromets : que fais-tu avec le manifest officiel, puis avec le tien ?
+
+</details>
 
 ---
 
@@ -449,8 +466,13 @@ grep -c POSTGRES_PASSWORD /var/log/kubernetes/audit/audit.log
 ▶️ **À faire :** garde **ce shell ouvert** : tu y reviendras à l'exercice 4.
 
 > **⭐ 🎭 Dans la peau de l'attaquant** — tu es devenu administrateur, et le journal reste sur le disque de `k8s-control`. Qu'en fais-tu ?
->
-> **💥 Et si… le jeton avait vraiment été volé ?** Dans une vraie attaque, sans `--as`, quel champ porterait l'identité du ServiceAccount ?
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **💥 Et si… le jeton avait vraiment été volé ?** *(étape 3)* Dans une vraie attaque, sans `--as`, quel champ porterait l'identité du ServiceAccount ?
+
+</details>
 
 ---
 
@@ -461,8 +483,6 @@ Les logs disent **quoi**, les métriques disent **combien** et **depuis quand**.
 ### Étape 1 — Installer kube-prometheus-stack
 
 ▶️ **À faire :** ouvre `securite/module4/kps-values.yaml`.
-
-> **🕵️ Enquête** — pourquoi désactiver `kubeControllerManager`, `kubeScheduler`, `kubeEtcd` et `kubeProxy` sur ce cluster kubeadm ?
 
 ▶️ **À faire :** installe la pile avec un mot de passe Grafana aléatoire, qui n'apparaît dans aucun fichier :
 
@@ -541,8 +561,6 @@ promql 'up{namespace="campus"}'
 # Une métrique métier : offres publiées
 promql 'campus_published_offers'
 ```
-
-> **💥 Et si… la règle `backend-depuis-monitoring` de l'atelier 09 manquait ?** Aucune NetworkPolicy ne protège `campus` aujourd'hui. Que se passera-t-il à l'atelier 11, avec le chart durci ?
 
 ### Étape 3 — Écrire les règles d'alerte de sécurité
 
@@ -706,6 +724,15 @@ Dans ton shell sur `k8s-control`, adapte la commande `grep … | jq` de l'exerci
 <summary><strong>💡 Indice : <code>RESTARTS</code> reste à 0 ou 1</strong></summary>
 
 Le second `kill 1` doit viser le **même** pod, une fois redémarré (`kubectl get pod -n campus $POD` à `1/1`).
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — pourquoi désactiver `kubeControllerManager`, `kubeScheduler`, `kubeEtcd` et `kubeProxy` sur ce cluster kubeadm ?
+
+> **💥 Et si… la règle `backend-depuis-monitoring` de l'atelier 09 manquait ?** *(étape 2)* Aucune NetworkPolicy ne protège `campus` aujourd'hui. Que se passera-t-il à l'atelier 11, avec le chart durci ?
 
 </details>
 

@@ -64,7 +64,14 @@ cd ~/campus-app
 | `securite/module4/terraform/`, `terraform-corrige/` | Infrastructure vulnérable, puis corrigée | 3 |
 | `securite/module4/politiques/` | Politique Checkov maison | 3 |
 
-> **🕵️ Enquête** — ouvre `campus-chart/values-securise.yaml` et `securite/netpol-campus.yaml`. Qu'est-ce qui est **dans** le chart (la surcouche), et qu'est-ce qui n'y est pas (NetworkPolicies, ServiceAccounts) ?
+▶️ **À faire :** ouvre `campus-chart/values-securise.yaml` et `securite/netpol-campus.yaml` dans VS Code et repère ce qui est dans le chart (la surcouche) et ce qui n'y est pas (NetworkPolicies, ServiceAccounts).
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 0)* — ouvre `campus-chart/values-securise.yaml` et `securite/netpol-campus.yaml`. Qu'est-ce qui est **dans** le chart (la surcouche), et qu'est-ce qui n'y est pas (NetworkPolicies, ServiceAccounts) ?
+
+</details>
 
 ---
 
@@ -110,8 +117,6 @@ kubectl apply --dry-run=client -f securite/module4/rendu-avant.yaml
 **Résultat attendu :** 3 Deployments, 3 Services, 1 ConfigMap, 1 Secret, et **aucun** NetworkPolicy ni ServiceAccount.
 
 ▶️ **À faire :** ouvre `securite/module4/rendu-avant.yaml` et cherche `POSTGRES_PASSWORD`.
-
-> **🎭 Dans la peau de l'attaquant** — le mot de passe `campus_secure_password` est là, en clair. D'où vient-il ? Cite trois endroits où tu pourrais le trouver copié sans que personne ne l'ait décidé.
 
 ▶️ **À faire :** ouvre `securite/module4/requetes/kubesec-scores.jq` et `kubesec-detail.jq`, puis scanne le rendu avec Kubesec :
 
@@ -177,6 +182,13 @@ checkov -f securite/module4/rendu-gitops.yaml --framework kubernetes -o json --q
 >
 > **⭐ 🕵️ Enquête** — quel objet du dépôt GitOps a échappé à l'analyse, et quel risque cela fait-il courir à une chaîne qui affiche « 0 échec » ?
 
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🎭 Dans la peau de l'attaquant** *(étape 1)* — le mot de passe `campus_secure_password` est là, en clair. D'où vient-il ? Cite trois endroits où tu pourrais le trouver copié sans que personne ne l'ait décidé.
+
+</details>
+
 ---
 
 ## Exercice 2 — Faire entrer le durcissement dans le chart
@@ -222,8 +234,6 @@ checkov -f securite/module4/rendu-surcouche.yaml --framework kubernetes -o json 
 
 Et `campus-chart/values.yaml` contient **toujours** `password: campus_secure_password`.
 
-> **🕵️ Enquête** — Kubesec donne 14, 12, 12. Pourquoi Checkov trouve-t-il encore des écarts ?
->
 > **⭐ 💥 Et si… le namespace était recréé par un autre outil ?** Pourquoi les NetworkPolicies de l'atelier 08 sont-elles invisibles pour le scanner, et que deviendraient-elles ?
 >
 > **⭐ ⚖️ Tu tranches** — parmi les écarts restants, lequel est un vrai risque, lequel une exception légitime ?
@@ -254,8 +264,6 @@ Dans ces deux nouveaux templates, supprime toutes les lignes `  namespace: campu
 
 **3. Prometheus doit pouvoir collecter le backend.** À l'atelier 10, Prometheus viendra du namespace `monitoring` lire `/actuator/prometheus`. Colle le contenu de `securite/module4/extraits/netpol-monitoring.yaml` à la fin de `campus-chart/templates/networkpolicy.yaml`.
 
-> **🎭 Dans la peau de l'attaquant** — tu contrôles un pod quelconque de `monitoring` : cette règle t'ouvre le backend. Comment la restreindre aux seuls pods Prometheus ? (Rappelle-toi la règle du ET / OU.)
-
 **4. Les sondes manquantes.** Colle `extraits/sonde-frontend.yaml` dans `templates/frontend.yaml`, et `extraits/sondes-postgres.yaml` dans `templates/postgres.yaml`, juste après le bloc `securityContext` du conteneur (après la ligne `{{- end }}` indentée de 10 espaces).
 
 **5. Les exceptions UID, tracées dans le manifest.** Colle `extraits/exception-frontend.yaml` sous la ligne `tier: frontend` des métadonnées du Deployment frontend, et `extraits/exception-postgres.yaml` sous la ligne `tier: database` de celui de PostgreSQL.
@@ -274,8 +282,6 @@ Dans ces deux nouveaux templates, supprime toutes les lignes `  namespace: campu
   MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,prometheus"
   MANAGEMENT_ENDPOINT_HEALTH_SHOWDETAILS: "never"
 ```
-
-> **🎭 Dans la peau de l'attaquant** — pour chacune des 7 corrections, quel risque t'enlève-t-elle ?
 
 ### Étape 3 — Valider le chart corrigé et rescanner
 
@@ -349,6 +355,17 @@ checkov --config-file securite/module4/.checkov.yaml -f securite/module4/rendu-a
 
 </details>
 
+<details>
+<summary>💬 Pour aller plus loin : 3 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — Kubesec donne 14, 12, 12. Pourquoi Checkov trouve-t-il encore des écarts ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 2, point 3)* — tu contrôles un pod quelconque de `monitoring` : cette règle t'ouvre le backend. Comment la restreindre aux seuls pods Prometheus ? (Rappelle-toi la règle du ET / OU.)
+
+> **🎭 Dans la peau de l'attaquant** *(étape 2)* — pour chacune des 7 corrections, quel risque t'enlève-t-elle ?
+
+</details>
+
 ---
 
 ## Exercice 3 — Analyser l'infrastructure as code Terraform
@@ -357,9 +374,7 @@ Le cluster tourne sur des instances AWS décrites en Terraform. Un groupe de sé
 
 ### Étape 1 — Inspecter le Terraform vulnérable
 
-▶️ **À faire :** ouvre `securite/module4/terraform/main.tf` (**volontairement non sécurisé**).
-
-> **🕵️ Enquête** — repère les 5 ressources et, pour chacune, l'erreur qui t'inquiète le plus. Tu compareras avec les rapports.
+▶️ **À faire :** ouvre `securite/module4/terraform/main.tf` (**volontairement non sécurisé**) dans VS Code et repère ses 5 ressources.
 
 ### Étape 2 — Scanner avec tfsec et Checkov, puis ajouter une politique maison
 
@@ -403,10 +418,6 @@ checkov -d securite/module4/terraform --framework terraform --external-checks-di
 git diff --no-index securite/module4/terraform/main.tf securite/module4/terraform-corrige/main.tf
 ```
 
-> **🕵️ Enquête** — lis le diff ligne à ligne :
-> 1. Pour chaque ressource, quelle correction ferme quelle faille ?
-> 2. Les deux commentaires `#tfsec:ignore` sont-ils acceptables ? Qui devrait les relire ?
-
 ▶️ **À faire :** rescanne avec le seuil bloquant (`--minimum-severity HIGH` : code d'erreur s'il reste un HIGH ou un CRITICAL) :
 
 **Windows (PowerShell)**
@@ -438,6 +449,17 @@ checkov -d securite/module4/terraform-corrige --framework terraform --external-c
 > A) Les LOW ne sont jamais de vrais risques · B) bloquer sur tout rend la chaîne rouge en permanence, et on finit par la contourner · C) tfsec ne sait pas bloquer sur LOW
 
 > **💡 tfsec est en fin de vie** : ses règles sont reprises dans `trivy config`, que tu pourras utiliser dans le pipeline de l'atelier fil rouge du Module 4.
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — repère les 5 ressources et, pour chacune, l'erreur qui t'inquiète le plus. Tu compareras avec les rapports.
+
+> **🕵️ Enquête** *(étape 3)* — lis le diff ligne à ligne :
+> 1. Pour chaque ressource, quelle correction ferme quelle faille ?
+> 2. Les deux commentaires `#tfsec:ignore` sont-ils acceptables ? Qui devrait les relire ?
+
+</details>
 
 ---
 

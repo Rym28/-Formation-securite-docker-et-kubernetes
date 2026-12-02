@@ -101,8 +101,6 @@ docker logout ghcr.io
 
 ▶️ **À faire :** ouvre `securite/demo-secret/Dockerfile.fuite` dans VS Code. Il est **volontairement non sécurisé**.
 
-> **🕵️ Enquête** — par quels trois moyens ce Dockerfile fait-il entrer un secret dans l'image ?
->
 > **🔮 Ton pari** — la dernière instruction supprime le fichier. Le jeton a-t-il disparu de l'image ?
 
 ### Étape 2 — Extraire les secrets de l'image
@@ -135,8 +133,6 @@ docker history --no-trunc campus-backend:fuite --format '{{.CreatedBy}}' | grep 
 ```
 
 ▶️ **À faire :** pour le troisième chemin, les couches, ouvre `securite/demo-secret/extraire-couches.sh` et lis-le.
-
-> **🕵️ Enquête** — que fait ce script ? Pourquoi s'exécute-t-il dans un conteneur Alpine plutôt que sur ton poste ?
 
 ▶️ **À faire :** sauvegarde l'image dans une archive, puis lance le script dans un conteneur Alpine :
 
@@ -173,10 +169,6 @@ Le starter a créé un secret **hors de l'image et hors de Git**.
 
 ▶️ **À faire :** ouvre dans VS Code `secrets/db_password` et `.gitignore`.
 
-> **🕵️ Enquête** — que contient `secrets/db_password` ? Quelle ligne de `.gitignore` l'empêche d'être poussé sur GitHub ?
->
-> **💥 Et si… ce dossier était sur un serveur Linux ?** Quels droits faudrait-il au dossier `secrets/` ?
-
 ### Étape 4 — Injecter le secret à l'exécution
 
 ▶️ **À faire :** ouvre `docker-compose.securise.yml`, repère les deux lignes `PROVISOIRE`, puis remplace-les dans VS Code par une lecture du secret :
@@ -212,7 +204,7 @@ secrets:
 
 Enregistre. PostgreSQL lit son mot de passe dans le fichier monté. Spring Boot lit `/run/secrets` comme une configuration, où le nom du fichier donne la propriété.
 
-▶️ **À faire :** valide le compose, puis recrée le volume PostgreSQL (il a été initialisé avec l'ancien mot de passe) et redémarre :
+▶️ **À faire :** valide le compose, puis recrée la pile et le volume PostgreSQL :
 
 ```bash
 # Valider la syntaxe du compose (aucune sortie = valide)
@@ -249,16 +241,29 @@ grep -n 'PASSWORD: ' docker-compose.securise.yml
 
 > **💡 Et si le build a besoin d'un secret** (dépôt Maven privé) ? Utilise un secret BuildKit, monté le temps d'une instruction et jamais écrit dans une couche : `RUN --mount=type=secret,id=maven_settings,target=/root/.m2/settings.xml mvn -B package`.
 
-> **⚠️ Limite :** l'application lit toujours le secret dans le conteneur, c'est son but. Mais il n'est plus dans l'image, ni dans `docker inspect`, ni dans Git. En production, il viendrait d'un coffre ou d'un Secret Kubernetes (Module 3).
+> **⚠️ Limite :** l'application lit toujours le secret dans le conteneur, c'est son but ; mais il n'est plus dans l'image, ni dans `docker inspect`, ni dans Git. En production, il viendrait d'un coffre ou d'un Secret Kubernetes (Module 3).
 
-> **💥 Et si… tu sautais le `down -v` ?** Pourquoi faut-il `down -v` (et perdre les données) pour que PostgreSQL prenne le nouveau mot de passe ?
->
 > **⭐ 🎭 Dans la peau de l'attaquant** — tu accèdes au poste : le mot de passe y est-il encore lisible quelque part ? Où, et par qui ?
 
 <details>
 <summary><strong>💡 Indice : <code>config -q</code> affiche une erreur</strong></summary>
 
 Le YAML est sensible à l'indentation : les `secrets:` de service s'alignent sur `environment:` (4 espaces), le `secrets:` final est en colonne 0, comme `networks:`.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 5 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — par quels trois moyens ce Dockerfile fait-il entrer un secret dans l'image ?
+
+> **🕵️ Enquête** *(étape 2)* — que fait ce script ? Pourquoi s'exécute-t-il dans un conteneur Alpine plutôt que sur ton poste ?
+
+> **🕵️ Enquête** *(étape 3)* — que contient `secrets/db_password` ? Quelle ligne de `.gitignore` l'empêche d'être poussé sur GitHub ?
+
+> **💥 Et si… ce dossier était sur un serveur Linux ?** *(étape 3)* Quels droits faudrait-il au dossier `secrets/` ?
+
+> **💥 Et si… tu sautais le `down -v` ?** *(étape 4)* Pourquoi faut-il `down -v` (et perdre les données) pour que PostgreSQL prenne le nouveau mot de passe ?
 
 </details>
 
@@ -269,8 +274,6 @@ Le YAML est sensible à l'indentation : les `secrets:` de service s'alignent sur
 ### Étape 1 — Comparer les vulnérabilités de 1.0.0 et 1.1.0
 
 ▶️ **À faire :** ouvre `securite/resume-cve.jq` : ce filtre résume un rapport Trivy.
-
-> **🕵️ Enquête** — que compte ce filtre, et par quoi regroupe-t-il les résultats ?
 
 ▶️ **À faire :** scanne les deux versions dans des rapports JSON, puis résume-les (le premier scan télécharge la base de vulnérabilités) :
 
@@ -357,8 +360,6 @@ trivy image --quiet --severity CRITICAL,HIGH --ignore-unfixed campus-backend:1.1
 
 > **💡 Note :** tu viens de **réécrire le tag `1.1.0`** : même nom, contenu différent. Garde-le en tête pour l'exercice 3.
 
-> **💥 Et si… tu avais écrit la version corrigée en dur ?** Pourquoi supprimer la ligne `<version>` est-il mieux ?
-
 <details>
 <summary><strong>💡 Indice : le build Maven échoue</strong></summary>
 
@@ -401,8 +402,6 @@ trivy config --quiet backend
 trivy config --quiet frontend
 ```
 
-> **🕵️ Enquête** — quelle règle (`DS-xxxx`) échoue sur le Dockerfile backend d'origine, et pas sur le durci ?
-
 La 1.1.0 reste bloquée par les deux CVE de Spring MVC.
 
 ▶️ **À faire :** documente une exception datée pour ces deux CVE, **sans baisser le seuil** :
@@ -429,6 +428,17 @@ Si d'autres CVE CRITICAL apparaissent le jour de la formation, applique la même
 
 > **⭐ 💥 Et si… l'équipe, pressée, baissait plutôt le seuil ?** Pourquoi est-ce plus dangereux qu'une exception datée sur une CVE précise ?
 
+<details>
+<summary>💬 Pour aller plus loin : 3 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — que compte ce filtre, et par quoi regroupe-t-il les résultats ?
+
+> **💥 Et si… tu avais écrit la version corrigée en dur ?** *(étape 2)* Pourquoi supprimer la ligne `<version>` est-il mieux ?
+
+> **🕵️ Enquête** *(étape 3)* — quelle règle (`DS-xxxx`) échoue sur le Dockerfile backend d'origine, et pas sur le durci ?
+
+</details>
+
 ---
 
 ## Exercice 3 — Publier dans un registre privé et raisonner en digest
@@ -446,11 +456,7 @@ Si d'autres CVE CRITICAL apparaissent le jour de la formation, applique la même
 docker login ghcr.io -u $GH_USER
 ```
 
-▶️ **À faire :** ouvre maintenant `~/.docker/config.json` dans VS Code (`C:\Users\<toi>\.docker\config.json` sous Windows).
-
-> **🎭 Dans la peau de l'attaquant** — pourquoi coller le jeton à l'invite plutôt que l'écrire dans la commande (`docker login -p <jeton>`) ? Pense aux traces qu'elle laisserait.
->
-> **🕵️ Enquête** — ton `config.json` contient-il une ligne `credsStore` ? Où est donc rangé ton jeton ?
+▶️ **À faire :** ouvre maintenant `~/.docker/config.json` dans VS Code (`C:\Users\<toi>\.docker\config.json` sous Windows) et repère s'il contient une ligne `credsStore`.
 
 <details>
 <summary><strong>💡 Indice : <code>credsStore</code></strong></summary>
@@ -563,6 +569,15 @@ docker logout ghcr.io
 ```
 
 > **💡 Et l'analyse côté registre ?** GHCR n'analyse pas les images (contrairement à Amazon ECR, Docker Hub avec Scout, ou Harbor). L'analyse doit donc vivre **dans le pipeline** et être **rejouée** sur les images publiées : une image saine aujourd'hui sera vulnérable demain.
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🎭 Dans la peau de l'attaquant** *(étape 1)* — pourquoi coller le jeton à l'invite plutôt que l'écrire dans la commande (`docker login -p <jeton>`) ? Pense aux traces qu'elle laisserait.
+
+> **🕵️ Enquête** *(étape 1)* — ton `config.json` contient-il une ligne `credsStore` ? Où est donc rangé ton jeton ?
+
+</details>
 
 ---
 

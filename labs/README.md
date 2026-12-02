@@ -22,7 +22,7 @@ La version livrée est **volontairement non durcie**. Tu travailles toujours dan
 - Chaque atelier suit l'histoire du précédent, mais il est **indépendant** : son **Étape 0** lance les scripts de son dossier `scripts/starter/` :
   - `01-installer-prerequis` installe les outils dont il a besoin (versions épinglées, empreintes vérifiées) ;
   - `02-preparer-environnement` prépare son point de départ (copie de campus-app, déploiement…), en sauvegardant ton travail précédent ;
-  - chaque script existe en `.ps1` (**Windows PowerShell**) et en `.sh` (**Linux / macOS**) ; quand une commande diffère, le README la donne dans les deux variantes.
+  - chaque script existe en `.ps1` (**Windows PowerShell**) et en `.sh` (**Linux / macOS**) ; une commande identique dans les deux systèmes (fonctions de `env`, `kubectl`, `helm`, chemins en `$HOME/…`) n'est écrite qu'une fois ; quand elle diffère, le README donne les deux variantes.
 - Tu travailles **depuis ton poste** : Docker Desktop pour le Module 1, puis le cluster AWS piloté à distance par `kubectl` et `helm` (fichier `KUBECONFIG` produit par l'atelier 00).
 - Les fichiers fournis (avec parfois des trous à compléter) sont à **inspecter dans VS Code** avant de les utiliser : les premières questions de chaque atelier portent sur eux.
 - Tu peux donc faire n'importe quel atelier seul, ou reprendre après un retard : seul le cluster de l'atelier 00 est un prérequis.
@@ -52,7 +52,7 @@ Il n'y a pas de mauvaise réponse à un pari : il sert à rendre le résultat su
 
 Trois autres repères :
 
-- **⭐ devant une étiquette** (`⭐ 🕵️ Enquête`) : question **essentielle**, débriefée en groupe. Réponds-y en priorité ; les autres questions approfondissent, à traiter si tu as le temps.
+- **⭐ devant une étiquette** (`⭐ 🕵️ Enquête`) : question **essentielle**, débriefée en groupe ; ce sont les seules affichées dans le fil de l'exercice, avec les paris. Les autres questions sont repliées en fin d'exercice, dans **💬 Pour aller plus loin** : à ouvrir si tu as le temps.
 - **🔧 Ce que fait cette fonction** (encadré replié) : certaines commandes de l'atelier sont des fonctions chargées par `env`, pour t'éviter de longues lignes. Déplie l'encadré pour voir les vraies commandes `kubectl`, `helm` ou `docker` qu'elles lancent, et que tu réutiliseras chez toi.
 - **(facultatif)** dans un titre : partie à faire si tu as le temps ; la suite ne dépend pas d'elle.
 

@@ -143,8 +143,6 @@ bash scripts/verifier-plan.sh
 ▶️ **À faire :** ajoute à ces mesures le nombre de FAIL kube-bench (`securite/module5/kube-bench-avant.txt`, et `kube-bench-apres.txt` si tu as fait l'atelier 14), les échecs `trivy config` du chart d'origine (`comparer_charts`) et, si tu l'as faite à l'atelier 14, la mesure Docker Bench : ce sont les valeurs « Avant » de ton diagnostic.
 
 > **⭐ 🎭 Dans la peau de l'attaquant** — tu exécutes du code dans le backend de `campus-legacy` et tu as le token du ServiceAccount `default`. Que peux-tu faire avec, compte tenu du RoleBinding `prestataire-debug` et de l'absence de PSA ? Pourquoi est-ce le constat le plus grave du diagnostic ?
->
-> **🕵️ Enquête** — parmi les risques de ton `RISQUES.md` du premier jour, lesquels sont visibles **tels quels** dans `campus-legacy` ? Donne la preuve (commande ou indicateur) de chacun.
 
 ### Étape 2 — Construire le plan selon le cahier des charges
 
@@ -268,8 +266,15 @@ bash scripts/verifier-plan.sh
 >
 > **⭐ ⚖️ Tu tranches** — ta phase 1 laisse le mot de passe PostgreSQL lisible par le backend et la base sur `emptyDir`. Comment l'as-tu traité dans le plan ? Justifie.
 > A) Mesure de phase 2 · B) exception · C) les deux
->
-> **💥 Et si… plus personne ne regardait le rapport kube-bench du lundi ?** Quel KPI de ta feuille de route se dégraderait le premier ? Comment le rendrais-tu visible sans dépendre d'une personne ?
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — parmi les risques de ton `RISQUES.md` du premier jour, lesquels sont visibles **tels quels** dans `campus-legacy` ? Donne la preuve (commande ou indicateur) de chacun.
+
+> **💥 Et si… plus personne ne regardait le rapport kube-bench du lundi ?** *(étape 4)* Quel KPI de ta feuille de route se dégraderait le premier ? Comment le rendrais-tu visible sans dépendre d'une personne ?
+
+</details>
 
 ---
 
@@ -349,22 +354,6 @@ C'est le dernier atelier de la formation. Tous tes livrables restent dans `~/cam
 
 <details>
 <summary><strong>Nettoyage de fin de formation</strong></summary>
-
-**Windows (PowerShell)**
-
-```powershell
-# Supprimer les releases et les namespaces des ateliers 12 à 14 et du fil rouge
-helm uninstall campus -n campus
-helm uninstall campus-legacy -n campus-legacy
-kubectl delete namespace campus campus-legacy autre-equipe audit --ignore-not-found
-# Supprimer le conteneur et l'image Docker Bench du poste
-docker rm -f campus-pg-audit
-docker rmi formation/docker-bench-security:1.6.0
-# Aucun nœud ne doit rester en SchedulingDisabled
-kubectl get nodes
-```
-
-**Linux / macOS (Bash)**
 
 ```bash
 # Supprimer les releases et les namespaces des ateliers 12 à 14 et du fil rouge

@@ -158,8 +158,6 @@ docker build --no-cache --progress=plain -f securite/demo-contexte.Dockerfile ba
 
 **Résultat attendu :** dans la sortie de l'étape `RUN ls -a /ctx`, tu vois `.env`.
 
-> **🕵️ Enquête** — que fait `securite/demo-contexte.Dockerfile` ? Que prouve la présence de `.env` dans sa sortie ?
-
 4. Dans VS Code, crée `backend/.dockerignore` avec ce contenu :
 
 ```text
@@ -178,20 +176,15 @@ Dockerfile*
 5. Relance la même commande `docker build`. **Résultat attendu :** `.env` n'apparaît plus.
 6. Supprime `backend/.env`.
 
-> **🕵️ Enquête** — relis la démonstration et ton `.dockerignore` :
-> 1. Quel `.dockerignore` Docker applique-t-il lors d'un build ?
-> 2. Pourquoi exclure aussi `Dockerfile*` et `*.md` ?
-
 ### Étape 5 — Construire et comparer 1.0.0 et 1.1.0
 
-▶️ **À faire :** construis l'image durcie :
+▶️ **À faire :** construis l'image durcie, puis compare la taille, l'utilisateur et les outils des deux versions :
 
 ```bash
 # Construire l'image backend durcie
 docker build -t campus-backend:1.1.0 backend
 ```
 
-▶️ **À faire :** compare la taille, l'utilisateur et les outils des deux versions :
 
 ```bash
 # Lister les versions de l'image backend
@@ -221,7 +214,7 @@ Busybox fournit `wget` et `sh`. `apk` installe des paquets. L'`ENTRYPOINT` en a-
 
 Le frontend tourne déjà en non-root, mais son Dockerfile ne le **déclare** pas : un scanner le signalera.
 
-▶️ **À faire :** épingle et déclare l'utilisateur du frontend, en quatre temps :
+▶️ **À faire :** épingle et déclare l'utilisateur du frontend :
 
 1. Affiche le digest de son image de base :
 
@@ -246,7 +239,18 @@ docker run --rm --entrypoint id campus-frontend:1.1.0
 
 4. Dans `securite/RISQUES.md`, remplis la colonne « Corrigé en » pour les risques d'image traités.
 
-> **🪤 Question piège** — l'image `1.0.0` tourne déjà en `uid=101`. À quoi sert alors `USER 101:101` ?
+<details>
+<summary>💬 Pour aller plus loin : 3 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 4)* — que fait `securite/demo-contexte.Dockerfile` ? Que prouve la présence de `.env` dans sa sortie ?
+
+> **🕵️ Enquête** *(étape 4)* — relis la démonstration et ton `.dockerignore` :
+> 1. Quel `.dockerignore` Docker applique-t-il lors d'un build ?
+> 2. Pourquoi exclure aussi `Dockerfile*` et `*.md` ?
+
+> **🪤 Question piège** *(étape 6)* — l'image `1.0.0` tourne déjà en `uid=101`. À quoi sert alors `USER 101:101` ?
+
+</details>
 
 ---
 
@@ -279,8 +283,6 @@ docker run --rm --cap-drop ALL alpine:3.20 sh -c 'echo secret > /f && chmod 000 
 **Résultat attendu :** le premier affiche `secret`, le second `Permission denied`.
 
 > **⭐ 🕵️ Enquête** — pourquoi le second `cat` échoue-t-il, alors que le processus est toujours root ?
->
-> **🎭 Dans la peau de l'attaquant** — tu as pu créer `/app/porte-derobee` : quels deux défauts cela te révèle-t-il ?
 
 <details>
 <summary><strong>💡 Indice : la capability en jeu</strong></summary>
@@ -309,6 +311,13 @@ docker run --rm --user 10001:10001 -v /etc/shadow:/hote-shadow:ro alpine:3.20 ca
 > **⭐ 🕵️ Enquête** — le montage est en `:ro`. Pourquoi n'a-t-il pas empêché la lecture ?
 >
 > **⭐ 🎭 Dans la peau de l'attaquant** — pourquoi un conteneur qui monte le socket Docker te donne-t-il le root de l'hôte ?
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🎭 Dans la peau de l'attaquant** *(étape 1)* — tu as pu créer `/app/porte-derobee` : quels deux défauts cela te révèle-t-il ?
+
+</details>
 
 ---
 
@@ -454,7 +463,7 @@ NGINX relaie `/api/` vers `campus-backend` (réseau `front`). Le backend joint l
 
 </details>
 
-▶️ **À faire :** arrête la pile d'origine (elle occupe le port 8081), puis démarre la pile durcie :
+▶️ **À faire :** arrête la pile d'origine, puis démarre la pile durcie :
 
 ```bash
 # Arrêter la pile d'origine (elle occupe le port 8081)
@@ -514,9 +523,16 @@ docker compose -f docker-compose.securise.yml exec campus-backend wget -q -T3 -O
 - le frontend ne trouve pas `postgres` (`bad address`) ;
 - le backend ne sort pas sur Internet (`bad address`).
 
-> **🕵️ Enquête** — quels risques de `RISQUES.md` marques-tu « Corrigé en : atelier 02 » ?
->
+▶️ **À faire :** dans `securite/RISQUES.md`, remplis la colonne « Corrigé en » pour les risques d'exécution fermés par la pile durcie.
+
 > **⭐ 🎭 Dans la peau de l'attaquant** — quel risque reste visiblement ouvert dans le compose ?
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 3)* — quels risques de `RISQUES.md` marques-tu « Corrigé en : atelier 02 » ?
+
+</details>
 
 ---
 

@@ -12,7 +12,7 @@
 
 > **🖥️ Où taper les commandes ?**
 > Sur **ton poste**, dans un terminal : **PowerShell** sous Windows, **Terminal** sous macOS ou Linux. Docker Desktop doit être démarré.
-> Quand une commande diffère selon le système, elle est donnée en deux variantes : **Windows (PowerShell)** et **Linux / macOS (Bash)**. Sinon, le bloc est le même partout.
+> Une commande qui diffère selon le système est donnée en deux variantes ; sinon, un seul bloc vaut partout.
 
 ---
 
@@ -93,7 +93,7 @@ cd ~/campus-app
 docker compose -f docker-compose.local.yml up -d --build
 ```
 
-▶️ **À faire :** profite du build Maven, qui prend quelques minutes : ouvre dans VS Code `docker-compose.local.yml` et `backend/Dockerfile`, et note tout ce qui te choque.
+▶️ **À faire :** pendant le build Maven (quelques minutes), ouvre dans VS Code `docker-compose.local.yml` et `backend/Dockerfile`, et note tout ce qui te choque.
 
 ▶️ **À faire :** quand la commande rend la main, vérifie que les services tournent et que l'API répond :
 
@@ -115,7 +115,7 @@ docker compose -f docker-compose.local.yml ps
 curl -s http://localhost:8081/api/departments | jq '.[0]'
 ```
 
-**Résultat attendu :** 5 services `running`, puis un département au format JSON. Si l'API ne répond pas encore, attends 30 secondes : Spring Boot démarre.
+**Résultat attendu :** 5 services `running`, puis un département au format JSON. Si l'API ne répond pas, attends 30 secondes que Spring Boot démarre.
 
 ▶️ **À faire :** donne à l'image backend un nom stable, utilisé par tous les ateliers du module :
 
@@ -127,8 +127,6 @@ docker images campus-backend
 ```
 
 > **⭐ 🕵️ Enquête** — qu'as-tu noté de choquant dans le compose et le Dockerfile ? Garde ta liste pour les étapes suivantes.
->
-> **💥 Et si… ton dossier s'appelait autrement ?** Pourquoi un nom stable (`campus-backend:1.0.0`) plutôt que le nom généré par Compose ?
 
 <details>
 <summary><strong>💡 Indice : <code>docker tag</code> échoue</strong></summary>
@@ -139,9 +137,9 @@ Compose nomme l'image `<dossier>-<service>`. Si ton dossier ne s'appelle pas `ca
 
 ### Étape 2 — Constater qu'un conteneur n'est pas une VM
 
-Une VM a son propre noyau. Un conteneur est un **processus** de la machine qui exécute Docker, et il partage son noyau. Avec Docker Desktop, cette machine est une petite VM Linux cachée.
+Une VM a son propre noyau ; un conteneur est un **processus** de l'hôte Docker (avec Docker Desktop, une petite VM Linux cachée) et partage son noyau.
 
-▶️ **À faire :** affiche le noyau vu par deux conteneurs différents, puis cherche le processus Java depuis cette machine hôte :
+▶️ **À faire :** affiche le noyau vu par deux conteneurs différents, puis cherche le processus Java depuis l'hôte :
 
 > **🔮 Ton pari** — Alpine d'un côté, le backend Ubuntu de l'autre : même version de noyau, ou deux versions différentes ?
 
@@ -168,6 +166,13 @@ docker run --rm --pid host alpine:3.20 ps -o user,pid,args
 
 </details>
 
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **💥 Et si… ton dossier s'appelait autrement ?** *(étape 1)* Pourquoi un nom stable (`campus-backend:1.0.0`) plutôt que le nom généré par Compose ?
+
+</details>
+
 ---
 
 ## Exercice 2 — Cartographier la surface d'attaque
@@ -190,8 +195,6 @@ docker history campus-backend:1.0.0 --format '{{.Size}}\t{{.CreatedBy}}'
 ```
 
 > **⭐ 🎭 Dans la peau de l'attaquant** — dans cet inventaire, qu'est-ce qui sert l'application, et qu'est-ce qui te sert, à toi ?
->
-> **🕵️ Enquête** — dans `docker history`, quelles couches viennent de l'image de base, et lesquelles du Dockerfile ?
 
 <details>
 <summary><strong>💡 Indice : de quoi l'application a-t-elle besoin ?</strong></summary>
@@ -234,7 +237,7 @@ curl -s http://localhost:8081/actuator/health | jq
 curl -s http://localhost:8081/actuator/info | jq
 ```
 
-▶️ **À faire :** connecte-toi maintenant à la base **comme le ferait n'importe qui sur ton réseau**, avec le mot de passe lu dans le compose :
+▶️ **À faire :** connecte-toi à la base **comme n'importe qui sur ton réseau**, avec le mot de passe lu dans le compose :
 
 > **⭐ 🔮 Ton pari** — connexion refusée, ou tables affichées ? Et si elles s'affichent, combien ?
 
@@ -245,16 +248,23 @@ docker run --rm --add-host=host.docker.internal:host-gateway postgres:16-alpine 
 
 **Résultat attendu :** la liste des 3 tables de l'application.
 
-> **⚠️ Ports publiés sur `0.0.0.0`.** Docker publie ces ports sur **toutes les interfaces de ton poste** : un voisin sur le même Wi-Fi peut joindre PostgreSQL, pgAdmin et Prometheus. Sur un serveur Linux, Docker contourne même le pare-feu `ufw`.
+> **⚠️ Ports publiés sur `0.0.0.0`.** Ils sont joignables sur **toutes les interfaces de ton poste** : un voisin du même Wi-Fi atteint PostgreSQL, pgAdmin et Prometheus. Sur un serveur Linux, Docker contourne même le pare-feu `ufw`.
 
 > **⭐ 🕵️ Enquête** — combien de « portes » as-tu trouvées dans ces sorties, sans rien exploiter ?
->
-> **🎭 Dans la peau de l'attaquant** — pourquoi `/actuator/health` t'intéresse-t-il ?
 
 <details>
 <summary><strong>💡 Indice : compter les « portes »</strong></summary>
 
 Une porte : un port publié sur `0.0.0.0`, un mot de passe lisible, un endpoint de diagnostic accessible, une image `:latest` dont le contenu peut changer.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — dans `docker history`, quelles couches viennent de l'image de base, et lesquelles du Dockerfile ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 2)* — pourquoi `/actuator/health` t'intéresse-t-il ?
 
 </details>
 
@@ -264,7 +274,7 @@ Une porte : un port publié sur `0.0.0.0`, un mot de passe lisible, un endpoint 
 
 ### Étape 1 — Rattacher les risques au CIS Docker Benchmark
 
-Le **CIS Docker Benchmark** est le référentiel public de configuration sécurisée de Docker. Voici les recommandations utiles ici (v1.6.0) :
+Le **CIS Docker Benchmark** (v1.6.0) est le référentiel public de configuration sécurisée de Docker. Recommandations utiles ici :
 
 | Section CIS | Recommandation |
 | :--- | :--- |
@@ -282,14 +292,12 @@ Le **CIS Docker Benchmark** est le référentiel public de configuration sécuri
 | 5.25 | Empêcher l'acquisition de privilèges (`no-new-privileges`) |
 | 5.31 | Ne pas monter le socket Docker dans un conteneur |
 
-> **🕵️ Enquête** — dans ce tableau, lesquelles portent sur l'**image**, et lesquelles sur l'**exécution** ?
-
 ### Étape 2 — Rédiger `RISQUES.md`
 
-▶️ **À faire :** rédige ta liste de risques argumentée, en trois temps :
+▶️ **À faire :** rédige ta liste de risques argumentée :
 
 1. Dans VS Code, crée le fichier `securite/RISQUES.md` (dans `~/campus-app`).
-2. Colle ce gabarit. Les risques R1 et R2 sont déjà rédigés pour te montrer le niveau de détail attendu :
+2. Colle ce gabarit : R1 et R2 montrent le niveau de détail attendu.
 
 ```markdown
 # Risques de l'architecture campus-app (exécution Docker Compose d'origine)
@@ -329,6 +337,13 @@ Périmètre : docker-compose.local.yml, backend/Dockerfile, frontend/Dockerfile
 <summary><strong>💡 Indice : je bloque à 5 ou 6 risques</strong></summary>
 
 Reprends chaque ligne du tableau CIS : as-tu une preuve qu'elle n'est pas respectée ? Les capabilities par défaut (5.3), le système de fichiers inscriptible (5.12), l'absence de limites (5.10 / 5.28) et de `HEALTHCHECK` (4.6) sont des risques à part entière.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — dans ce tableau, lesquelles portent sur l'**image**, et lesquelles sur l'**exécution** ?
 
 </details>
 

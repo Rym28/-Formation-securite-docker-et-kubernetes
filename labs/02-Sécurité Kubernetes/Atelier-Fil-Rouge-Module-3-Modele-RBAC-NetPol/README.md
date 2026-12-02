@@ -121,8 +121,6 @@ Cet exercice se fait **en autonomie** : c'est un cahier des charges, pas une sui
 
 ▶️ **À faire :** ouvre `scripts/verifier-modele.sh` dans VS Code et parcours ses 14 blocs `debut E…`.
 
-> **🕵️ Enquête** — comment le script teste-t-il un flux réseau ? Que crée-t-il, et que supprime-t-il à la fin ?
-
 ▶️ **À faire :** lance l'auto-évaluation sur le cluster tel qu'il est :
 
 > **🔮 Ton pari** — sur les 14 exigences, combien seront déjà `OK` avant que tu aies écrit la moindre ligne ?
@@ -191,8 +189,6 @@ Pour chaque mouvement, note le résultat observé et la couche qui l'a bloqué (
 > **💡 Pour chaque ligne**, demande-toi « que se passe-t-il si ce sujet est compromis ? ». Méfie-toi de la **lecture indirecte** : qui peut créer un pod ou modifier un Deployment peut y monter n'importe quel Secret du namespace.
 
 > **⭐ 🎭 Dans la peau de l'attaquant** — tu as volé le jeton du pipeline de dev. Pourquoi un ServiceAccount CI **par environnement** te gêne-t-il plus qu'un seul compte lié dans les deux namespaces ?
->
-> **💥 Et si… le pipeline déployait la prod avec Helm ?** Quels droits lui faudrait-il ? Pourquoi le cahier des charges ne le fait-il pas ?
 
 <details>
 <summary><strong>💡 Indice : quels niveaux PSA pour dev et prod ?</strong></summary>
@@ -290,11 +286,6 @@ bash scripts/verifier-modele.sh
 **Résultat attendu :** `Résultat : 14 OK, 0 KO` et `Tous les voyants sont au vert`, en une à deux minutes. Reporte cette ligne dans la section 7 de ton livrable.
 
 > **⭐ 💥 Et si… ton YAML était valide, mais faux ?** Le script teste des flux **réels** : cite deux erreurs qu'une relecture du YAML laisserait passer.
->
-> **🎭 Dans la peau de l'attaquant** — tu as volé l'identité de carol (`securite-audit`) : elle lit les pods de tout le cluster, sans `get secrets`. Peux-tu quand même voir un mot de passe ?
->
-> **⚖️ Tu tranches** — pourquoi un `ClusterRoleBinding` pour l'audit ? Et quel risque si la liste de ressources est mal écrite ?
-> A) Un seul objet couvre tous les namespaces, même futurs · B) un `RoleBinding` ne peut pas viser un groupe · C) il donne moins de droits qu'un `RoleBinding`
 
 <details>
 <summary><strong>💡 Indice : un flux autorisé reste « bloqué »</strong></summary>
@@ -311,6 +302,20 @@ Lis la contrainte : `kubectl get k8scampusimagetag campus-image-tag -o yaml`. En
 </details>
 
 **Livrable attendu** : `MODELE-RBAC-NETPOL.md` complété, le dossier `securite/modele/` et la sortie `14 OK, 0 KO`.
+
+<details>
+<summary>💬 Pour aller plus loin : 4 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — comment le script teste-t-il un flux réseau ? Que crée-t-il, et que supprime-t-il à la fin ?
+
+> **💥 Et si… le pipeline déployait la prod avec Helm ?** *(étape 2)* Quels droits lui faudrait-il ? Pourquoi le cahier des charges ne le fait-il pas ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 4)* — tu as volé l'identité de carol (`securite-audit`) : elle lit les pods de tout le cluster, sans `get secrets`. Peux-tu quand même voir un mot de passe ?
+
+> **⚖️ Tu tranches** *(étape 4)* — pourquoi un `ClusterRoleBinding` pour l'audit ? Et quel risque si la liste de ressources est mal écrite ?
+> A) Un seul objet couvre tous les namespaces, même futurs · B) un `RoleBinding` ne peut pas viser un groupe · C) il donne moins de droits qu'un `RoleBinding`
+
+</details>
 
 ---
 

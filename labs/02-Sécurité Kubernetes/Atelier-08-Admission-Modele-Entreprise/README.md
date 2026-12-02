@@ -95,12 +95,19 @@ curl -s -o /dev/null -w "ingress /api: %{http_code}\n" -H "Host: campus.local" "
 | `gatekeeper-privileged.yaml` | Inventaire des pods privilégiés (audit) | 2 |
 | `demo/pod-evasion.yaml` | Pod `hostPID` **volontairement non sécurisé** | 3 |
 
-> **🕵️ Enquête** — pendant le déploiement, ouvre `campus-chart/values.yaml` : quels tags d'images et quelles `resources` chaque composant utilise-t-il ? Ce sont les deux points que tes règles Gatekeeper vont contrôler.
+▶️ **À faire :** ouvre `campus-chart/values.yaml` dans VS Code et repère les tags d'images et les `resources` de chaque composant.
 
 <details>
 <summary><strong>Repartir de zéro</strong></summary>
 
 Relance `02-preparer-environnement` : il supprime les contraintes, les pods de test (et les namespaces de l'atelier fil rouge s'ils existent), puis recrée `campus`. Pour refaire aussi l'installation de Gatekeeper : `helm uninstall gatekeeper -n gatekeeper-system`, puis `kubectl delete namespace gatekeeper-system`.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 0)* — pendant le déploiement, ouvre `campus-chart/values.yaml` : quels tags d'images et quelles `resources` chaque composant utilise-t-il ? Ce sont les deux points que tes règles Gatekeeper vont contrôler.
 
 </details>
 
@@ -130,9 +137,6 @@ kubectl get validatingwebhookconfigurations
 
 **Résultat attendu :** seul `NodeRestriction` est ajouté explicitement (`PodSecurity` et les webhooks sont actifs par défaut), puis `gatekeeper-validating-webhook-configuration`.
 
-> **⚖️ Tu tranches** — PSA est intégré à l'API server, Gatekeeper est un webhook externe. Quel avantage, quel inconvénient pour Gatekeeper ?
-> A) Règles libres, mais un composant de plus qui peut tomber · B) plus rapide, mais limité aux Pods · C) aucun : il fait la même chose que PSA
->
 > **⭐ 💥 Et si… Gatekeeper tombait en panne ?** Que deviennent les créations de pods : tout est bloqué, ou tout passe ?
 
 <details>
@@ -182,13 +186,21 @@ kubectl create deployment demo-latest -n campus --image=nginxinc/nginx-unprivile
 **Résultat attendu :** des avertissements PSA (`would violate PodSecurity`), puis le **rejet** : `admission webhook "validation.gatekeeper.sh" denied the request: [campus-image-tag] … tag 'latest' interdit`. Deux contrôleurs, deux couches.
 
 > **⭐ 🕵️ Enquête** — relis la sortie : pourquoi PSA a-t-il seulement averti, alors que Gatekeeper a rejeté ?
->
-> **🪤 Question piège** — la règle accepte `postgres:16-alpine`. Est-ce suffisant pour garantir que l'image sera la même demain ?
 
 <details>
 <summary><strong>💡 Indice : <code>no matches for kind "K8sCampusImageTag"</code></strong></summary>
 
 Gatekeeper crée le type de la contrainte **après** avoir lu la template. Attends quelques secondes que `status.created` vaille `true`, puis réapplique la contrainte.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **⚖️ Tu tranches** *(étape 1)* — PSA est intégré à l'API server, Gatekeeper est un webhook externe. Quel avantage, quel inconvénient pour Gatekeeper ?
+> A) Règles libres, mais un composant de plus qui peut tomber · B) plus rapide, mais limité aux Pods · C) aucun : il fait la même chose que PSA
+
+> **🪤 Question piège** *(étape 2)* — la règle accepte `postgres:16-alpine`. Est-ce suffisant pour garantir que l'image sera la même demain ?
 
 </details>
 
@@ -201,8 +213,6 @@ Gatekeeper crée le type de la contrainte **après** avoir lu la template. Atten
 Sans `limits`, un pod emballé (fuite mémoire, minage après compromission) affame tout le nœud ; sans `requests`, l'ordonnanceur place les pods à l'aveugle.
 
 ▶️ **À faire :** ouvre `securite/gatekeeper-resources.yaml` et `securite/contrainte-resources.yaml`.
-
-> **🕵️ Enquête** — combien de violations différentes cette règle peut-elle produire pour un même conteneur ?
 
 ▶️ **À faire :** applique la règle, attends 10 secondes, puis active la contrainte :
 
@@ -278,10 +288,17 @@ kubectl get k8scampusnoprivileged cluster-no-privileged -o json | jq -r -f scrip
 
 **Résultat attendu :** quelques violations légitimes, typiquement les pods `calico-node` et `csi-node-driver` de `calico-system` (un CNI a besoin de privilèges). Tu verras peut-être aussi des pods `default/node-debugger-k8s-control-…` : ce sont les shells de nœud de l'atelier 06 (`kubectl debug node --profile=sysadmin` crée un pod **privilégié**). D'où l'intérêt de l'audit : décider des **exceptions documentées** avant de passer en `deny`, et repérer ce qui traîne.
 
-> **⚖️ Tu tranches** — laquelle de ces règles PSA ne sait-il pas exprimer ? Cite ensuite une règle que Gatekeeper fait moins bien que PSA.
+<details>
+<summary>💬 Pour aller plus loin : 3 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — combien de violations différentes cette règle peut-elle produire pour un même conteneur ?
+
+> **⚖️ Tu tranches** *(étape 2)* — laquelle de ces règles PSA ne sait-il pas exprimer ? Cite ensuite une règle que Gatekeeper fait moins bien que PSA.
 > A) Interdire `hostPID` · B) interdire le tag `latest` · C) interdire `privileged: true`
->
-> **💥 Et si… tu passais en `deny` sans exclure `calico-system` ?** Que se passerait-il après le redémarrage d'un nœud ?
+
+> **💥 Et si… tu passais en `deny` sans exclure `calico-system` ?** *(étape 2)* Que se passerait-il après le redémarrage d'un nœud ?
+
+</details>
 
 ---
 
@@ -314,8 +331,6 @@ kubectl apply -f $HOME/campus-app/securite/demo/pod-evasion.yaml
 
 Aucune couche n'est suffisante seule : si une NetworkPolicy était mal écrite, l'absence de token et le système de fichiers en lecture seule tiendraient encore. C'est la **défense en profondeur**.
 
-> **🕵️ Enquête** — M1 répond `download timed out`, et non une erreur immédiate. Où le paquet a-t-il été arrêté ?
->
 > **⭐ 🎭 Dans la peau de l'attaquant** — tu as compromis le **backend**, pas le frontend. Quel flux autorisé exploites-tu ? Quelle couche te limite encore ?
 >
 > **⭐ 💥 Et si… les NetworkPolicies disparaissaient ?** Lequel des cinq mouvements réussirait ?
@@ -324,6 +339,13 @@ Aucune couche n'est suffisante seule : si une NetworkPolicy était mal écrite, 
 <summary><strong>💡 Indice : M5 est rejeté par une autre règle que prévu</strong></summary>
 
 Le pod passe par PSA (`restricted` interdit `hostPID`) **et** par Gatekeeper (ni tag épinglé sûr, ni ressources). Le message peut citer l'un, l'autre ou les deux. Note la couche observée, et l'autre comme seconde barrière.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(tableau M1 à M5)* — M1 répond `download timed out`, et non une erreur immédiate. Où le paquet a-t-il été arrêté ?
 
 </details>
 

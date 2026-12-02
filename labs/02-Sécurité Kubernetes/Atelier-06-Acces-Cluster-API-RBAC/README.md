@@ -100,12 +100,19 @@ curl -s -o /dev/null -w "ingress /api: %{http_code}\n" -H "Host: campus.local" "
 
 5. Ouvre `~/campus-app` dans **VS Code**. Le starter y a déposé les fichiers de l'atelier : `securite/serviceaccounts.yaml`, `securite/rbac-equipes.yaml`, `securite/rbac-ci.yaml`, `campus-chart/values-securise.yaml` et le dossier `securite/acces/`.
 
-> **🕵️ Enquête** — pendant le déploiement : dans `campus-chart/values.yaml` et `campus-chart/templates/postgres.yaml`, où se trouve le mot de passe de la base, et comment arrive-t-il jusqu'au pod ?
+▶️ **À faire :** ouvre `campus-chart/values.yaml` et `campus-chart/templates/postgres.yaml` dans VS Code et repère où se trouve le mot de passe de la base, et comment il arrive jusqu'au pod.
 
 <details>
 <summary><strong>Repartir de zéro</strong></summary>
 
 Relance `02-preparer-environnement` : il supprime tout ce que les ateliers 06 à 08 ont créé, sauvegarde `~/campus-app`, puis redéploie le chart tel que livré. Le chiffrement des Secrets au repos (exercice 2) est conservé : il est sans effet sur les autres ateliers.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 0)* — pendant le déploiement : dans `campus-chart/values.yaml` et `campus-chart/templates/postgres.yaml`, où se trouve le mot de passe de la base, et comment arrive-t-il jusqu'au pod ?
 
 </details>
 
@@ -162,12 +169,6 @@ exit
 
 > **⭐ ⚖️ Tu tranches** — 1. Pourquoi etcd est-il la cible la plus précieuse du control plane ?
 > A) Il exécute les conteneurs · B) Il contient tout l'état du cluster, Secrets compris, et le lire revient à tout lire sans passer par RBAC · C) Il est exposé sur Internet par défaut
->
-> **🕵️ Enquête**
-> 2. Quel réglage protège le kubelet, lequel protège etcd ? Que ferait un attaquant si l'un manquait ?
->
-> **🎭 Dans la peau de l'attaquant**
-> 3. Tu viens d'obtenir un shell root sur le control plane avec une seule commande `kubectl`. Quel droit RBAC le permet ? Qui doit le détenir ?
 
 ### Étape 3 — Auditer l'accès anonyme et ton identité
 
@@ -199,11 +200,22 @@ kubectl auth whoami
 > **⭐ 🕵️ Enquête**
 > 1. Pourquoi `403` et non `401` ? Qu'est-ce que cela t'apprend sur l'API server ?
 >
-> **🎭 Dans la peau de l'attaquant**
-> 2. Tu n'as aucun identifiant : quelles informations obtiens-tu déjà ?
->
 > **⭐ 💥 Et si… ton kubeconfig administrateur fuitait demain ?**
 > 3. Combien de temps l'attaquant reste-t-il administrateur, et pourquoi ne peux-tu pas « révoquer » ce certificat ?
+
+<details>
+<summary>💬 Pour aller plus loin : 3 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 2)*
+> 2. Quel réglage protège le kubelet, lequel protège etcd ? Que ferait un attaquant si l'un manquait ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 2)*
+> 3. Tu viens d'obtenir un shell root sur le control plane avec une seule commande `kubectl`. Quel droit RBAC le permet ? Qui doit le détenir ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 3)*
+> 2. Tu n'as aucun identifiant : quelles informations obtiens-tu déjà ?
+
+</details>
 
 ---
 
@@ -237,8 +249,6 @@ TOKEN=$(kubectl exec -n campus deploy/campus-backend -- cat /var/run/secrets/kub
 
 ▶️ **À faire :** ouvre `scripts/requetes/jwt.jq`, puis décode le token avec ce filtre :
 
-> **🕵️ Enquête** — que fait ce filtre, étape par étape ? Pourquoi remplace-t-il `-` et `_` ?
-
 ```bash
 # Décoder le token : identité, pod, expiration
 echo $TOKEN | jq -R -f scripts/requetes/jwt.jq
@@ -263,9 +273,6 @@ curl -sk -H "Authorization: Bearer $TOKEN" "$APISERVER/api/v1/namespaces/campus/
 
 > **⭐ ⚖️ Tu tranches** — 1. Qu'est-ce qui a rendu le vol possible ?
 > A) Le base64, trop faible · B) Un token monté sans besoin, plus un droit RBAC trop large sur le compte partagé `default` · C) Le backend en root
->
-> **🎭 Dans la peau de l'attaquant** — tu cherches un pod par où entrer.
-> 2. Quels pods du namespace profitent du binding `outil-debug` ? Pourquoi est-ce pire que s'il visait un compte dédié ?
 
 > **⚠️ Ne supprime pas tout de suite `outil-debug`** : l'exercice 3 commence par le **détecter**.
 
@@ -391,14 +398,24 @@ Des messages `Conflict` pendant la réécriture sont sans gravité : d'autres co
 
 > **💡 Limite :** la clé est sur le disque du control plane, à côté d'etcd. En production, on la confie à un KMS externe (fournisseur `kms` v2).
 
-> **🎭 Dans la peau de l'attaquant**
-> 1. Ton token volé fonctionnait avant même `outil-debug` (`403`, pas `401`). Pourquoi est-ce déjà un problème ?
->
-> **💥 Et si… tu avais oublié la réécriture ?**
-> 2. Pourquoi réécrire tous les Secrets après l'activation du chiffrement ?
->
 > **⭐ 🪤 Question piège**
 > 3. Contre quels scénarios ce chiffrement protège-t-il, et contre lesquels ne fait-il rien ?
+
+<details>
+<summary>💬 Pour aller plus loin : 4 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — que fait ce filtre, étape par étape ? Pourquoi remplace-t-il `-` et `_` ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 1)* — tu cherches un pod par où entrer.
+> 2. Quels pods du namespace profitent du binding `outil-debug` ? Pourquoi est-ce pire que s'il visait un compte dédié ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 3)*
+> 1. Ton token volé fonctionnait avant même `outil-debug` (`403`, pas `401`). Pourquoi est-ce déjà un problème ?
+
+> **💥 Et si… tu avais oublié la réécriture ?** *(étape 3)*
+> 2. Pourquoi réécrire tous les Secrets après l'activation du chiffrement ?
+
+</details>
 
 ---
 
@@ -408,9 +425,7 @@ Une autorisation RBAC se lit en trois morceaux : **qui** (sujet), **quoi** (`Rol
 
 ### Étape 1 — Auditer les liaisons RBAC et supprimer la faille
 
-▶️ **À faire :** ouvre `scripts/requetes/cluster-admin.jq` et `scripts/requetes/liaisons-sa-campus.jq`.
-
-> **🕵️ Enquête** — que cherche chacun de ces deux filtres ?
+▶️ **À faire :** ouvre `scripts/requetes/cluster-admin.jq` et `scripts/requetes/liaisons-sa-campus.jq`, et repère ce que cherche chacun de ces deux filtres.
 
 ▶️ **À faire :** lance les deux audits, puis regarde les droits de `default` :
 
@@ -465,13 +480,6 @@ git diff --no-index $HOME/campus-app/securite/origine/templates/backend.yaml $HO
 ```
 
 ▶️ **À faire :** ouvre ensuite `~/campus-app/campus-chart/values-securise.yaml`, et `~/campus-app/securite/acces/db-password` (mot de passe aléatoire créé par le starter).
-
-> **🕵️ Enquête**
-> 1. Dans le template, quelle ligne choisit le ServiceAccount ? Que se passe-t-il si `backend.serviceAccountName` est vide ?
-> 2. Quelle valeur prend `automountServiceAccountToken` sans surcouche ? Pourquoi ce choix garde-t-il le chart d'origine intact ?
->
-> **💥 Et si… tu poussais tout `~/campus-app` sur GitHub ?**
-> 3. Pourquoi `values-securise.yaml` peut-il être versionné, et pas `securite/acces/db-password` ?
 
 <details>
 <summary><strong>💡 Indice : lire une condition Helm</strong></summary>
@@ -537,6 +545,20 @@ Attends une minute et relance `campus_pf`. Un `api: 500` : le backend s'est conn
 
 </details>
 
+<details>
+<summary>💬 Pour aller plus loin : 4 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — que cherche chacun de ces deux filtres ?
+
+> **🕵️ Enquête** *(étape 3)*
+> 1. Dans le template, quelle ligne choisit le ServiceAccount ? Que se passe-t-il si `backend.serviceAccountName` est vide ?
+> 2. Quelle valeur prend `automountServiceAccountToken` sans surcouche ? Pourquoi ce choix garde-t-il le chart d'origine intact ?
+
+> **💥 Et si… tu poussais tout `~/campus-app` sur GitHub ?** *(étape 3)*
+> 3. Pourquoi `values-securise.yaml` peut-il être versionné, et pas `securite/acces/db-password` ?
+
+</details>
+
 ---
 
 ## Exercice 4 — Rôles d'équipe, accès nominatif et identité CI
@@ -544,10 +566,6 @@ Attends une minute et relance `campus_pf`. Un `api: 500` : le backend s'est conn
 ### Étape 1 — Définir des rôles d'équipe et les tester
 
 ▶️ **À faire :** ouvre `~/campus-app/securite/rbac-equipes.yaml`.
-
-> **🕵️ Enquête**
-> 1. Quels droits reçoivent les développeurs (`campus-devs`) ? Et les ops (`campus-ops`) ?
-> 2. Pourquoi ni l'un ni l'autre n'a `secrets` ni `pods/exec` ?
 
 ▶️ **À faire :** applique-le :
 
@@ -593,10 +611,6 @@ for t in "patch deployments" "patch deployments --subresource=scale" "delete pod
 Plutôt que de partager le kubeconfig administrateur, alice reçoit un certificat individuel, signé par le cluster, valable 8 heures.
 
 ▶️ **À faire :** ouvre `~/campus-app/securite/acces/creer-csr-alice.sh`.
-
-> **🕵️ Enquête**
-> 1. Qu'est-ce qui fait d'alice un membre du groupe `campus-devs` ?
-> 2. Que fixe `expirationSeconds: 28800` ?
 
 ▶️ **À faire :** lance le script dans un conteneur Alpine (il contient `openssl`), puis soumets la demande au cluster et approuve-la :
 
@@ -658,12 +672,6 @@ kubectl --kubeconfig=$HOME/campus-app/securite/acces/alice.kubeconfig get pods -
 
 > **⚠️ `~/campus-app/securite/acces/` contient des clés privées et un mot de passe** : ne le versionne jamais.
 
-> **🎭 Dans la peau de l'attaquant** — tu es bob, et tu veux la base.
-> 1. bob ne peut pas `get secrets`, mais il peut `patch deployments`. Comment pourrait-il quand même obtenir le mot de passe PostgreSQL ?
->
-> **💥 Et si… ?**
-> 2. Que se passerait-il si quelqu'un signait une CSR avec `O=system:masters` ?
->
 > **⭐ ⚖️ Tu tranches** — 3. Pourquoi 8 heures plutôt qu'un an ?
 > A) Kubernetes refuse les certificats de plus de 8 heures · B) Un certificat ne se révoque pas : une durée courte borne la fenêtre d'une fuite · C) Pour alléger l'API server
 
@@ -672,8 +680,6 @@ kubectl --kubeconfig=$HOME/campus-app/securite/acces/alice.kubeconfig get pods -
 Une chaîne CI n'est pas une personne : elle reçoit un **ServiceAccount** et un jeton court.
 
 ▶️ **À faire :** ouvre `~/campus-app/securite/rbac-ci.yaml`.
-
-> **🕵️ Enquête** — quels verbes ce rôle accorde-t-il, sur quelles ressources ? Pourquoi `patch` sur les Deployments, mais pas `create` sur les pods ?
 
 ▶️ **À faire :** applique-le, puis audite ses droits :
 
@@ -736,9 +742,30 @@ kubectl --kubeconfig=$HOME/campus-app/securite/acces/vide.kubeconfig --server=$A
 
 > **⭐ 🎭 Dans la peau de l'attaquant** — tu as pris la main sur le pipeline.
 > 1. Avec `patch deployments`, que pourrait faire exécuter le compte CI, et à quel Secret accéder ? Quels contrôles des ateliers 07 et 08 réduisent ce risque ?
->
-> **💥 Et si… le journal du pipeline fuitait ?**
+
+<details>
+<summary>💬 Pour aller plus loin : 8 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)*
+> 1. Quels droits reçoivent les développeurs (`campus-devs`) ? Et les ops (`campus-ops`) ?
+> 2. Pourquoi ni l'un ni l'autre n'a `secrets` ni `pods/exec` ?
+
+> **🕵️ Enquête** *(étape 2)*
+> 1. Qu'est-ce qui fait d'alice un membre du groupe `campus-devs` ?
+> 2. Que fixe `expirationSeconds: 28800` ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 2)* — tu es bob, et tu veux la base.
+> 1. bob ne peut pas `get secrets`, mais il peut `patch deployments`. Comment pourrait-il quand même obtenir le mot de passe PostgreSQL ?
+
+> **💥 Et si… ?** *(étape 2)*
+> 2. Que se passerait-il si quelqu'un signait une CSR avec `O=system:masters` ?
+
+> **🕵️ Enquête** *(étape 3)* — quels verbes ce rôle accorde-t-il, sur quelles ressources ? Pourquoi `patch` sur les Deployments, mais pas `create` sur les pods ?
+
+> **💥 Et si… le journal du pipeline fuitait ?** *(étape 3)*
 > 2. Le jeton expire en 10 minutes. Qu'est-ce que cela change ?
+
+</details>
 
 ---
 

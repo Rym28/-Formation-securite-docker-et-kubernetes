@@ -116,7 +116,7 @@ curl -s -G http://localhost:9090/api/v1/query --data-urlencode 'query=up{namespa
 
 ▶️ **À faire :** ouvre `~/campus-app` dans **VS Code**. Fichiers utiles, dans `securite/module4/` : `falco-values.yaml`, `attaque/` (pods de l'attaquant). Le chart durci des ateliers 08-09 est dans `campus-chart/`.
 
-> **🕵️ Enquête** — pendant l'installation, ouvre `securite/module4/audit/policy.yaml` (copié sur `k8s-control`). Pour chaque geste de l'attaquant (shell, `/etc/shadow`, pod privilégié, scan), qui le verra : Falco, l'audit de l'API server, ou les deux ?
+▶️ **À faire :** ouvre `securite/module4/audit/policy.yaml` (copié sur `k8s-control`) dans VS Code et repère ce que l'audit de l'API server enregistre.
 
 > **⚠️ Contrôles d'admission de l'atelier 08.** Le script retire les contraintes Gatekeeper et recrée `campus` sans label Pod Security : sinon, le pod privilégié de l'exercice 2 serait refusé et tu ne pourrais pas observer la **détection**.
 
@@ -127,6 +127,13 @@ Supprime Falco (`helm uninstall falco -n falco`) et les pods de test, puis relan
 
 </details>
 
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 0)* — pendant l'installation, ouvre `securite/module4/audit/policy.yaml` (copié sur `k8s-control`). Pour chaque geste de l'attaquant (shell, `/etc/shadow`, pod privilégié, scan), qui le verra : Falco, l'audit de l'API server, ou les deux ?
+
+</details>
+
 ---
 
 ## Exercice 1 — Installer Falco avec des règles campus et un routage vers Loki
@@ -134,10 +141,6 @@ Supprime Falco (`helm uninstall falco -n falco`) et les pods de test, puis relan
 Falco observe les **appels système** de chaque nœud (driver eBPF) et compare chaque action à des règles. Falcosidekick pousse ses alertes dans Loki.
 
 ▶️ **À faire :** ouvre `securite/module4/falco-values.yaml`.
-
-> **🕵️ Enquête**
-> 1. Que font les deux règles de `customRules` ? Pourquoi les écrire, alors que Falco a des jeux de règles ?
-> 2. Où Falcosidekick envoie-t-il les alertes ?
 
 ▶️ **À faire :** installe Falco (une instance par nœud), puis vérifie que tes deux règles maison sont bien chargées :
 
@@ -191,6 +194,15 @@ kubectl logs -n falco -l app.kubernetes.io/name=falco -c falco -f --max-log-requ
 <summary><strong>💡 Indice : pods <code>falco-*</code> en <code>CrashLoopBackOff</code></strong></summary>
 
 `kubectl logs -n falco <pod> -c falco --previous`. Le driver `modern_ebpf` exige un noyau ≥ 5.8 avec BTF (Ubuntu 22.04 et 24.04 sur EC2). Un message de mémoire : `kubectl top nodes`, puis préviens le formateur.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(lecture de falco-values.yaml)*
+> 1. Que font les deux règles de `customRules` ? Pourquoi les écrire, alors que Falco a des jeux de règles ?
+> 2. Où Falcosidekick envoie-t-il les alertes ?
 
 </details>
 
@@ -254,8 +266,6 @@ kubectl exec -n campus campus-scan -- nmap -sT -Pn -p 5432,8080 campus-postgres 
 **Résultat attendu :** `5432/tcp open postgresql` et `8080/tcp open`, puis `Warning  Outil de reconnaissance reseau dans un conteneur`.
 
 > **⭐ 💥 Et si… les contrôles de l'atelier 08 étaient restés en place ?** Le pod privilégié a été créé sans refus : lesquels l'auraient empêché ?
->
-> **🎭 Dans la peau de l'attaquant** — le shell privilégié est `CRITICAL`, le scan `WARNING`. Lequel te rapproche le plus du nœud ? Défends ce choix.
 
 ### Étape 3 — Exploiter les alertes routées et corréler
 
@@ -312,6 +322,13 @@ exit
 **Résultat attendu :** `campus-debug-priv` créé par `kubernetes-admin` (code `201`), puis les `exec`. Tu as la chronologie complète : **qui** (audit), **quoi au niveau système** (Falco), **quel effet** (logs et métriques).
 
 > **⭐ 🪤 Question piège** — Falco a-t-il bloqué l'attaque ? Qu'est-ce qui, dans ce que tu as construit aux ateliers 08 et 09, l'aurait **empêchée** ?
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🎭 Dans la peau de l'attaquant** *(étape 2)* — le shell privilégié est `CRITICAL`, le scan `WARNING`. Lequel te rapproche le plus du nœud ? Défends ce choix.
+
+</details>
 
 ---
 
@@ -380,8 +397,6 @@ curl -s -o /dev/null -w "ingress /api: %{http_code}\n" -H "Host: campus.local" "
 
 </details>
 
-> **🕵️ Enquête** — lis `kubectl get ingress -n campus -o yaml` : par quels pods passe une requête `/api/dashboard` venue d'Internet, et quelle NetworkPolicy autorise chaque saut ?
-
 > **⭐ 🔮 Ton pari** — sur le backend durci, le scan de PostgreSQL sera-t-il encore `open` ? Et Falco le détectera-t-il encore ?
 
 ▶️ **À faire :** rejoue l'attaque sur le backend durci :
@@ -406,6 +421,13 @@ kubectl delete pod campus-scan -n campus
 <summary><strong>💡 Indice : pods en <code>CrashLoopBackOff</code> ou cibles à 0</strong></summary>
 
 `kubectl logs -n campus deploy/<composant> --previous`. `serviceaccount not found` : le template `serviceaccounts.yaml` manque. Cibles à 0 : `kubectl get networkpolicy -n campus backend-depuis-monitoring`.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(vérification du cloisonnement)* — lis `kubectl get ingress -n campus -o yaml` : par quels pods passe une requête `/api/dashboard` venue d'Internet, et quelle NetworkPolicy autorise chaque saut ?
 
 </details>
 

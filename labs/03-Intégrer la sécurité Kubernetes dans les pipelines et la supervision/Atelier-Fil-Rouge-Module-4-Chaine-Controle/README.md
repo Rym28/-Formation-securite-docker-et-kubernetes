@@ -134,8 +134,6 @@ flowchart LR
 ▶️ **À faire :** ouvre `securite/module4/chaine/chaine-securite.yml` : c'est le pipeline **naïf** livré par l'équipe.
 
 > **⭐ 🕵️ Enquête** — relève tout ce qui est dangereux dans ce pipeline (secrets, tags, permissions, déploiement).
->
-> **🎭 Dans la peau de l'attaquant** — tu as compromis `actions/checkout@main`, ou n'importe quelle action tierce du pipeline. Qu'obtiens-tu ?
 
 ▶️ **À faire :** prépare le dépôt local `campus-devsecops`, à partir de ta copie de campus-app :
 
@@ -177,8 +175,6 @@ bash scripts/verifier-chaine.sh ~/campus-devsecops
 ```
 
 **Résultat attendu :** `Résultat : 2 OK, 12 KO`. Seuls `C11` (Falco a routé les alertes vers Loki) et `C12` (audit actif) sont au vert. Sous chaque `[KO]`, la ligne `->` donne le **premier** écart.
-
-> **🎭 Dans la peau de l'attaquant** — `C11` et `C12` sont verts : tu seras détecté et tracé. Pourquoi cela ne suffit-il pas à t'arrêter ?
 
 ### Étape 2 — Compléter la chaîne selon le cahier des charges
 
@@ -265,8 +261,6 @@ popd
 > **⭐ ⚖️ Tu tranches** — pourquoi le job de déploiement ne fait-il pas lui-même le `helm upgrade` ?
 > A) GitHub ne sait pas lancer Helm · B) il faudrait confier un kubeconfig à GitHub et ouvrir l'API server aux runners · C) Helm serait trop lent sur un runner
 >
-> **🪤 Question piège** — 14 `OK`, donc tout est prouvé ? Cite deux exigences qu'ils **ne prouvent pas** complètement, et comment tu les prouverais.
->
 > **⭐ 💥 Et si… quelqu'un déployait campus depuis son poste ?** L'admission (C10) n'est pas dans le pipeline : pourquoi la chaîne doit-elle la citer ? Que se passerait-il alors ?
 
 ### Étape 4 — Voir la chaîne bloquer sur GitHub (facultatif)
@@ -290,8 +284,6 @@ gh run view --log-failed
 
 ▶️ **À faire :** applique la correction de l'atelier 03 (Spring Boot 3.5.16, surcharges, exception datée sur Spring MVC), repousse jusqu'au vert, puis approuve le déploiement : **Actions → le run → Review deployments → production → Approve and deploy**.
 
-> **💥 Et si… une CVE CRITICAL sans correctif touchait une dépendance ?** Le seuil Trivy est « CRITICAL **corrigeable** » : que se passe-t-il ce jour-là ? Qui décide ?
-
 <details>
 <summary><strong>💡 Indice : le run échoue sur un autre contrôle</strong></summary>
 
@@ -302,6 +294,19 @@ Lis la **première** erreur. Cas fréquents :
 - `denied: permission_denied: write_package` : le package GHCR appartient à un autre dépôt ; nomme l'image `ghcr.io/${GITHUB_REPOSITORY,,}/backend`.
 
 On corrige la cause, on ne baisse jamais le seuil.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 4 questions d'approfondissement</summary>
+
+> **🎭 Dans la peau de l'attaquant** *(étape 1)* — tu as compromis `actions/checkout@main`, ou n'importe quelle action tierce du pipeline. Qu'obtiens-tu ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 1)* — `C11` et `C12` sont verts : tu seras détecté et tracé. Pourquoi cela ne suffit-il pas à t'arrêter ?
+
+> **🪤 Question piège** *(étape 3)* — 14 `OK`, donc tout est prouvé ? Cite deux exigences qu'ils **ne prouvent pas** complètement, et comment tu les prouverais.
+
+> **💥 Et si… une CVE CRITICAL sans correctif touchait une dépendance ?** *(étape 4)* Le seuil Trivy est « CRITICAL **corrigeable** » : que se passe-t-il ce jour-là ? Qui décide ?
 
 </details>
 

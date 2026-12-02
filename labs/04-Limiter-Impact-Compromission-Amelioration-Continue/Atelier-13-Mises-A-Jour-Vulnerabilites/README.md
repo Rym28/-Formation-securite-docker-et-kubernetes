@@ -8,7 +8,7 @@
 
 **La règle :** chaque faille connue a une date de fermeture, et chaque mise à jour un chemin de retour.
 
-**Le scénario.** À l'atelier 12, tu as limité **jusqu'où** irait un attaquant entré par la faille Java du backend. Reste à décider **combien de temps** la faille restera ouverte. Une équipe ne patche que si la mise à jour est sans coupure, réversible et sans perte de données : est-ce le cas pour les trois composants de campus ?
+**Le scénario.** L'atelier 12 a limité **jusqu'où** irait un attaquant entré par la faille Java du backend ; reste à décider **combien de temps** la faille restera ouverte. Une équipe ne patche que si la mise à jour est sans coupure, réversible et sans perte de données : est-ce le cas pour les trois composants de campus ?
 
 > **🖥️ Où taper les commandes ?**
 > Sur **ton poste**, le cluster étant piloté à distance. Reste dans le **dossier de l'atelier** ; les fichiers sont dans `~/campus-app`. Quand une commande diffère, elle est donnée en deux variantes.
@@ -17,7 +17,7 @@
 
 ## Étape 0 — Préparer l'environnement
 
-Le starter recrée l'état de fin d'atelier 12 : campus durci, 3 backend et 3 frontend répartis, 2 PDB, 6 NetworkPolicies. Il installe aussi **Trivy 0.76.2**.
+Le starter recrée l'état de fin d'atelier 12 (campus durci, 3 backend et 3 frontend répartis, 2 PDB, 6 NetworkPolicies) et installe **Trivy 0.76.2**.
 
 **Windows (PowerShell)**
 
@@ -75,15 +75,20 @@ curl -s -o /dev/null -w "api: %{http_code}\n" http://localhost:8080/api/departme
 
 </details>
 
-▶️ **À faire :** pendant le déploiement, ouvre dans **VS Code** les deux fichiers de l'atelier :
+▶️ **À faire :** pendant le déploiement, ouvre dans **VS Code** les deux fichiers de l'atelier, et repère dans les outils ce que font `deployer_campus`, `scanner_images` et `sonde_dispo` :
 
 - `labs/_commun/module5.ps1` (ou `module5.sh`) : les **outils** de l'atelier ;
 - `~/campus-app/securite/module5/` : la fiche `PRIORISATION-CVE.md` et l'ouverture réseau `netpol-sonde.yaml`.
 
-> **🕵️ Enquête** — lis les outils avant de t'en servir.
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 0)* — lis les outils avant de t'en servir.
 > 1. Dans `module5`, que fait `deployer_campus` ? Quels fichiers de valeurs empile-t-il, et d'où vient le mot de passe ?
 > 2. Que fait `scanner_images`, et où range-t-elle ses résultats ?
 > 3. Que fait `sonde_dispo` ? Par quel chemin réseau passent ses requêtes ?
+
+</details>
 
 ---
 
@@ -109,7 +114,7 @@ kubectl get pods -n campus -o jsonpath='{range .items[*]}{range .status.containe
 
 **Résultat attendu :** trois références à **tag** (`regaieg/campus:backend-1.0.0`, `regaieg/campus:frontend-1.0.0`, `postgres:16-alpine`) et, à droite, le **digest** `sha256:…` chargé par le nœud.
 
-> **Rappel de l'atelier 03 :** un tag est mobile, seul le digest est immuable. Avec `imagePullPolicy: IfNotPresent`, deux nœuds peuvent même exécuter deux contenus différents sous le même tag.
+> **Rappel de l'atelier 03 :** un tag est mobile, seul le digest est immuable ; avec `imagePullPolicy: IfNotPresent`, deux nœuds peuvent exécuter deux contenus différents sous le même tag.
 
 > **⭐ 💥 Et si… `postgres:16-alpine` était republié cette nuit, avec une nouvelle version mineure ?** Que se passerait-il au prochain redémarrage du pod PostgreSQL ?
 
@@ -162,19 +167,24 @@ La sévérité seule ne suffit pas pour décider :
 | Exposition | Joignable depuis l'extérieur (frontend) ou interne (PostgreSQL, cloisonné) ? | Matrice des flux de l'atelier 12 |
 | Correctif | Version corrigée disponible ? Dans l'image de base ou dans le code ? | Colonne `Corrigee` |
 
-Un composant **abandonné** n'a plus de correctif : c'est le cas d'ingress-nginx (maintenance arrêtée en mars 2026), que le cluster de la formation a remplacé par Traefik.
+Un composant **abandonné** n'a plus de correctif : c'est le cas d'ingress-nginx (maintenance arrêtée en mars 2026), remplacé ici par Traefik.
 
 ▶️ **À faire :** ouvre `~/campus-app/securite/module5/PRIORISATION-CVE.md` dans VS Code et complète ses trois lignes, une par image (tu la réutiliseras dans le plan de l'atelier fil rouge du Module 5).
 
 > **⭐ ⚖️ Tu tranches** — pourquoi scanner les images **en cours d'exécution**, et pas seulement au build ?
 > A) Les images se modifient d'elles-mêmes après le déploiement · B) De nouvelles CVE sont publiées chaque jour : une image propre au build devient vulnérable sans qu'un octet change · C) Le scan en production est plus précis
->
-> **🕵️ Enquête** — relis ta fiche : pour chaque image, lequel des quatre critères a pesé le plus dans ta décision ?
 
 <details>
 <summary><strong>💡 Indice : le scan ne produit rien</strong></summary>
 
 Vérifie `trivy --version` (`0.76.2`) et l'accès à Internet. Un fichier vide dans `securite/module5/trivy/` signale un scan interrompu : relance `scanner_images`.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 2)* — relis ta fiche : pour chaque image, lequel des quatre critères a pesé le plus dans ta décision ?
 
 </details>
 
@@ -256,10 +266,6 @@ sort ~/campus-app/securite/module5/dispo-maj.log | uniq -c
 
 **Résultat attendu :** uniquement des `HTTP 200`. Avec 3 réplicas, la stratégie par défaut crée un nouveau pod, attend qu'il soit **prêt** (readinessProbe), puis seulement retire un ancien.
 
-> **🕵️ Enquête** — même digest, donc même contenu, et pourtant les trois pods ont été remplacés. Qu'est-ce qui a changé dans le Deployment ?
->
-> **💥 Et si… les digests étaient rangés dans `values-securise.yaml` ?** Qui modifierait ce fichier, et à quelle fréquence ? Pourquoi une surcouche séparée vaut mieux ?
-
 ### Étape 2 — Rattraper une mise à jour ratée
 
 > **⭐ 🔮 Ton pari** — pendant une mise à jour ratée puis son rollback, combien de requêtes en erreur la sonde va-t-elle compter ?
@@ -303,6 +309,15 @@ bilan_sonde echec
 <summary><strong>💡 Indice : la sonde compte des <code>000</code></strong></summary>
 
 Le port-forward est mort (il reste attaché à un pod frontend disparu) : relance `campus_pf`, puis rejoue l'étape.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — même digest, donc même contenu, et pourtant les trois pods ont été remplacés. Qu'est-ce qui a changé dans le Deployment ?
+
+> **💥 Et si… les digests étaient rangés dans `values-securise.yaml` ?** *(étape 1)* Qui modifierait ce fichier, et à quelle fréquence ? Pourquoi une surcouche séparée vaut mieux ?
 
 </details>
 
@@ -402,7 +417,7 @@ docker inspect --format '{{index .RepoDigests 0}}' "postgres:${patch}-alpine"
 
 </details>
 
-> **💡** Si la version exécutée est déjà la dernière (même digest), la mise à jour se limite à l'épinglage : c'est normal, et c'est ce qui empêchera la dérive au prochain redémarrage.
+> **💡** Si la version exécutée est déjà la dernière (même digest), la mise à jour se limite à l'épinglage, qui empêchera la dérive au prochain redémarrage.
 
 > **🔮 Ton pari** — après la mise à jour de PostgreSQL, combien restera-t-il de candidatures « Temoin Module5 » ?
 
@@ -433,12 +448,9 @@ kubectl rollout status deployment/campus-backend -n campus --timeout=240s
 compter_temoin
 ```
 
-**Résultat attendu :** `candidatures témoin : 0`. La candidature créée avant la mise à jour a disparu avec l'ancienne base.
+**Résultat attendu :** `candidatures témoin : 0` : la candidature a disparu avec l'ancienne base.
 
-> **Constat pour le plan :** sur l'architecture livrée, **toute** maintenance de PostgreSQL (correctif, drain, redémarrage) détruit les données. Un correctif devient un incident, et les équipes cessent de patcher. Mesures : StatefulSet + PersistentVolumeClaim, sauvegarde testée **avant** chaque mise à jour, puis réplication.
-
-> **⚖️ Tu tranches** — le durcissement de l'atelier 12 a-t-il changé ce risque de perte de données ?
-> A) Il l'a aggravé · B) il l'a réduit · C) il l'a laissé inchangé
+> **Constat pour le plan :** sur l'architecture livrée, **toute** maintenance de PostgreSQL (correctif, drain, redémarrage) détruit les données : un correctif devient un incident, et les équipes cessent de patcher. Mesures : StatefulSet + PersistentVolumeClaim, sauvegarde testée **avant** chaque mise à jour, puis réplication.
 
 ### Étape 2 — Planifier la mise à jour du cluster
 
@@ -449,7 +461,7 @@ compter_temoin
 kubectl debug node/k8s-control -it --profile=sysadmin --image=ubuntu:24.04 -- chroot /host bash
 ```
 
-▶️ **À faire :** dans ce shell (invite `root@k8s-control`), demande à kubeadm son plan de mise à jour (lecture seule, rien n'est modifié) :
+▶️ **À faire :** dans ce shell (invite `root@k8s-control`), demande à kubeadm son plan de mise à jour (lecture seule) :
 
 ```bash
 # Version de kubeadm
@@ -526,11 +538,9 @@ kubectl get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{rang
 
 </details>
 
-Le port-forward est attaché à **un seul** pod frontend : s'il est évincé, la mesure tombe alors que le service tient. La sonde tourne donc **dans le cluster**, depuis `autre-equipe`, sur le nœud qui reste en service. Mais la NetworkPolicy `frontend` la refuserait : il faut une ouverture **temporaire**.
+Le port-forward, attaché à **un seul** pod frontend, tomberait avec lui alors que le service tient : la sonde tourne donc **dans le cluster**, depuis `autre-equipe`, sur le nœud qui reste en service. La NetworkPolicy `frontend` la refuserait : il faut une ouverture **temporaire**.
 
-▶️ **À faire :** ouvre `~/campus-app/securite/module5/netpol-sonde.yaml` dans VS Code.
-
-> **🕵️ Enquête** — quels pods ont le droit de joindre le frontend avec cette politique, et sur quel port ? Pourquoi faut-il **à la fois** `namespaceSelector` et `podSelector` dans le même élément ?
+▶️ **À faire :** ouvre `~/campus-app/securite/module5/netpol-sonde.yaml` dans VS Code et repère quels pods elle autorise à joindre le frontend, et sur quel port.
 
 ▶️ **À faire :** applique l'ouverture temporaire, lance la sonde, puis vide le worker de ses pods (`drain`) :
 
@@ -567,7 +577,7 @@ EOF
 
 </details>
 
-**Résultat attendu :** le nœud passe en `Ready,SchedulingDisabled`. Le message `Cannot evict pod as it would violate the pod's disruption budget` peut apparaître : `drain` attend que le remplaçant soit prêt, puis réessaie. C'est le PDB qui protège le service.
+**Résultat attendu :** le nœud passe en `Ready,SchedulingDisabled`. Le message `Cannot evict pod as it would violate the pod's disruption budget` peut apparaître : `drain` attend que le remplaçant soit prêt, puis réessaie : c'est le PDB qui protège le service.
 
 > **⚠️** `--delete-emptydir-data` est sans conséquence ici (`/tmp`). Sur le nœud de PostgreSQL, il aurait effacé la base.
 
@@ -624,6 +634,16 @@ for n in $(kubectl get nodes -o name); do kubectl uncordon $n; done      # Bash
 kubectl delete pod sonde -n autre-equipe --ignore-not-found
 kubectl delete networkpolicy temp-sonde-maintenance -n campus --ignore-not-found
 ```
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **⚖️ Tu tranches** *(étape 1)* — le durcissement de l'atelier 12 a-t-il changé ce risque de perte de données ?
+> A) Il l'a aggravé · B) il l'a réduit · C) il l'a laissé inchangé
+
+> **🕵️ Enquête** *(étape 3)* — quels pods ont le droit de joindre le frontend avec cette politique, et sur quel port ? Pourquoi faut-il **à la fois** `namespaceSelector` et `podSelector` dans le même élément ?
 
 </details>
 

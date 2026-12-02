@@ -102,12 +102,19 @@ curl -s -o /dev/null -w "ingress /api: %{http_code}\n" -H "Host: campus.local" "
 | `securite/netpol/01-refus-dns.yaml`, `02-frontend-backend.yaml` | NetworkPolicies : refus par défaut, DNS, frontend, backend | 3 |
 | `securite/netpol/03-backend-postgres.yaml` | Flux backend → PostgreSQL, **à compléter** | 3 |
 
-> **🕵️ Enquête** — pendant le déploiement : dans `campus-chart/templates/backend.yaml`, repère les blocs `{{- with .Values.backend.podSecurityContext }}` et `{{- with .Values.backend.securityContext }}`, et le volume `emptyDir` monté sur `/tmp`. À quoi serviront-ils ?
+▶️ **À faire :** ouvre `campus-chart/templates/backend.yaml` dans VS Code et repère les blocs `{{- with .Values.backend.podSecurityContext }}` et `{{- with .Values.backend.securityContext }}`, et le volume `emptyDir` monté sur `/tmp`.
 
 <details>
 <summary><strong>Repartir de zéro</strong></summary>
 
 Relance `02-preparer-environnement` : il supprime le namespace `campus` (labels Pod Security et NetworkPolicies compris) et le recrée dans l'état de départ.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 0)* — pendant le déploiement : dans `campus-chart/templates/backend.yaml`, repère les blocs `{{- with .Values.backend.podSecurityContext }}` et `{{- with .Values.backend.securityContext }}`, et le volume `emptyDir` monté sur `/tmp`. À quoi serviront-ils ?
 
 </details>
 
@@ -156,8 +163,6 @@ kubectl delete namespace demo-evasion --wait=false
 ```
 
 **Résultat attendu :** les processus `kubelet` et `containerd`, la configuration du nœud, et même `/etc/shadow`. Avec `privileged: true`, un `chroot /host` donnerait le nœud entier.
-
-> **🕵️ Enquête** — le frontend tourne en `uid=101`, le backend en `uid=0`. Qu'est-ce qui, dans la construction des deux images, explique cette différence ?
 
 ### Étape 2 — Mesurer l'écart avec le profil restricted
 
@@ -221,14 +226,21 @@ kubectl apply -f $HOME/campus-app/securite/demo/pod-debug-campus.yaml
 >
 > **⭐ ⚖️ Tu tranches** — 2. Quand garderais-tu un namespace en `warn` plutôt qu'en `enforce` ? Quel risque prends-tu ?
 > A) Jamais : `enforce` partout, tout de suite · B) Pendant une migration, le temps de corriger les workloads signalés · C) En production, pour ne rien casser
->
-> **💥 Et si… le cluster passait en 1.31 demain ?**
-> 3. Pourquoi épingler `enforce-version=v1.30` plutôt que `latest` ?
 
 <details>
 <summary><strong>💡 Indice : aucun événement <code>FailedCreate</code></strong></summary>
 
 Les événements arrivent quelques secondes après le redémarrage : relance la commande. Ou lis le ReplicaSet : `kubectl describe rs -n campus -l app.kubernetes.io/name=campus-backend`.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — le frontend tourne en `uid=101`, le backend en `uid=0`. Qu'est-ce qui, dans la construction des deux images, explique cette différence ?
+
+> **💥 Et si… le cluster passait en 1.31 demain ?** *(étape 3)*
+> 3. Pourquoi épingler `enforce-version=v1.30` plutôt que `latest` ?
 
 </details>
 
@@ -249,10 +261,6 @@ Chaque réglage ferme une porte précise :
 | `seccompProfile: RuntimeDefault` | Filtre des appels système dangereux |
 
 ▶️ **À faire :** ouvre `~/campus-app/securite/a-completer/values-securise-durci.yaml`.
-
-> **🕵️ Enquête**
-> 1. Quels réglages sont au niveau du pod (`podSecurityContext`), lesquels au niveau du conteneur (`securityContext`) ?
-> 2. Pourquoi seul PostgreSQL reçoit-il un `fsGroup` ?
 
 ▶️ **À faire :** pour compléter les `____`, cherche l'UID réel de chaque image :
 
@@ -327,9 +335,18 @@ kubectl label --dry-run=server --overwrite ns campus pod-security.kubernetes.io/
 >
 > **⭐ 💥 Et si… tu avais mis la mauvaise valeur ?**
 > 2. Pourquoi `runAsUser: 70` et pas `999` pour PostgreSQL ? Que se passerait-il avec la mauvaise valeur ?
->
-> **🎭 Dans la peau de l'attaquant**
+
+<details>
+<summary>💬 Pour aller plus loin : 3 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)*
+> 1. Quels réglages sont au niveau du pod (`podSecurityContext`), lesquels au niveau du conteneur (`securityContext`) ?
+> 2. Pourquoi seul PostgreSQL reçoit-il un `fsGroup` ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 3)*
 > 3. Tu es dans le backend durci et tu veux déposer un script persistant. Où peux-tu encore écrire, et pourquoi est-ce moins grave ?
+
+</details>
 
 ---
 
@@ -380,15 +397,11 @@ campus_ingress
 
 **Résultat attendu :** `frontend: 200  api: 502` (ou `504`, `000`), et `000`/`504` par l'Ingress. Tout est fermé, y compris l'application : c'est voulu.
 
-> **🕵️ Enquête** — le `port-forward` atteint encore le frontend, l'Ingress Controller non. Qu'est-ce que cela t'apprend sur le chemin d'un `port-forward` ?
-
 ### Étape 3 — Ouvrir uniquement les flux légitimes
 
 Les flux réels : Ingress Controller (namespace `traefik`) → frontend:8080 ; frontend → backend:8080 ; backend → postgres:5432. Rien d'autre.
 
 ▶️ **À faire :** ouvre `~/campus-app/securite/netpol/02-frontend-backend.yaml`.
-
-> **🕵️ Enquête** — d'où le frontend accepte-t-il du trafic, et vers où peut-il en émettre ? Comment la politique reconnaît-elle le namespace `traefik` ?
 
 ▶️ **À faire :** complète ensuite `~/campus-app/securite/netpol/03-backend-postgres.yaml` : la **sortie** du backend vers PostgreSQL, et l'**entrée** de PostgreSQL depuis le backend. Enregistre, puis applique les deux fichiers :
 
@@ -443,12 +456,6 @@ Le test 8 mérite une explication : le chart publie `/api` et `/actuator` **dire
 
 > **⭐ ⚖️ Tu tranches** — 1. Pour rétablir `/api` par l'Ingress, que choisis-tu ? Pense à ce que `/actuator` révélerait sur Internet.
 > A) Ouvrir `traefik` → backend:8080 · B) Retirer `/api` et `/actuator` de l'Ingress pour tout faire passer par le frontend
->
-> **🎭 Dans la peau de l'attaquant**
-> 2. Tes NetworkPolicies filtrent par labels. Qui, dans le RBAC de l'atelier 06, peut modifier ces labels, et qu'en ferait-il ?
->
-> **💥 Et si… Prometheus arrivait dans `monitoring` ?**
-> 3. L'atelier 10 installera Prometheus dans `monitoring` pour collecter `/actuator/prometheus`. Quelle politique faudra-t-il ajouter ?
 
 ### Étape 5 — Fermer la route directe de l'Ingress vers le backend
 
@@ -473,11 +480,26 @@ curl -s -m 10 -H "Host: campus.local" "http://${NODE_IP}:30080/actuator/health"
 
 **Résultats attendus :** l'Ingress ne route plus que vers `campus-frontend` ; `ingress /: 200  ingress /api: 200`, **sans** nouvelle ouverture vers le backend. Mais `/actuator/health` répond encore : le frontend relaie `/actuator/` (`location /actuator/` de `frontend/nginx.conf`).
 
-> **🕵️ Enquête**
+<details>
+<summary>💬 Pour aller plus loin : 6 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 2)* — le `port-forward` atteint encore le frontend, l'Ingress Controller non. Qu'est-ce que cela t'apprend sur le chemin d'un `port-forward` ?
+
+> **🕵️ Enquête** *(étape 3)* — d'où le frontend accepte-t-il du trafic, et vers où peut-il en émettre ? Comment la politique reconnaît-elle le namespace `traefik` ?
+
+> **🎭 Dans la peau de l'attaquant** *(étape 4)*
+> 2. Tes NetworkPolicies filtrent par labels. Qui, dans le RBAC de l'atelier 06, peut modifier ces labels, et qu'en ferait-il ?
+
+> **💥 Et si… Prometheus arrivait dans `monitoring` ?** *(étape 4)*
+> 3. L'atelier 10 installera Prometheus dans `monitoring` pour collecter `/actuator/prometheus`. Quelle politique faudra-t-il ajouter ?
+
+> **🕵️ Enquête** *(étape 5)*
 > 1. Que faudrait-il modifier, et dans quel composant, pour fermer `/actuator` vers l'extérieur, tout en laissant Prometheus le collecter à l'atelier 10 ?
->
-> **💥 Et si… tu avais plutôt ouvert `traefik` → backend ?**
+
+> **💥 Et si… tu avais plutôt ouvert `traefik` → backend ?** *(étape 5)*
 > 2. Pourquoi cette correction (une option du chart) vaut-elle mieux qu'une NetworkPolicy qui ouvrirait `traefik` → backend ?
+
+</details>
 
 ---
 

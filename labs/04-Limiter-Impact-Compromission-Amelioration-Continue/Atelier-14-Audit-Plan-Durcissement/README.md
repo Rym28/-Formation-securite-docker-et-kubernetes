@@ -53,12 +53,17 @@ source scripts/starter/env.sh
 
 ▶️ **À faire :** pendant le déploiement, ouvre dans **VS Code** :
 
-- `labs/_commun/module5.ps1` (ou `.sh`), partie « Atelier 14 » : les **outils** d'audit ;
+- `labs/_commun/module5.ps1` (ou `.sh`), partie « Atelier 14 » : les **outils** d'audit ; repère ce que font `kube_bench`, `bench_conteneur` et `comparer_charts` ;
 - `~/campus-app/securite/module5/PRIORISATION-CVE.md` : complète-la si elle est vierge, dès que `cve-avant.txt` est affiché.
 
-> **🕵️ Enquête** — lis les outils d'audit avant de t'en servir.
+<details>
+<summary>💬 Pour aller plus loin : 1 question d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 0)* — lis les outils d'audit avant de t'en servir.
 > 1. Que font `kube_bench` et `bench_conteneur` ? Où rangent-elles leurs rapports ?
 > 2. `comparer_charts` lance deux fois `trivy config`. Qu'est-ce qui change entre les deux appels ?
+
+</details>
 
 ---
 
@@ -68,12 +73,7 @@ source scripts/starter/env.sh
 
 kube-bench lit la configuration de l'hôte (`/etc/kubernetes`, processus) : il a besoin de `hostPID` et de montages `hostPath`. Il tourne donc dans un namespace **dédié**, avec une exception PSA documentée.
 
-▶️ **À faire :** ouvre `~/campus-app/securite/module5/kube-bench-cronjob.yaml` dans VS Code.
-
-> **🕵️ Enquête**
-> 1. Quand le CronJob se déclenche-t-il, et combien de rapports garde-t-il ?
-> 2. Sur quel nœud tourne le pod, et grâce à quels deux champs ?
-> 3. Pourquoi tous les montages `hostPath` sont-ils en `readOnly: true` ?
+▶️ **À faire :** ouvre `~/campus-app/securite/module5/kube-bench-cronjob.yaml` dans VS Code et repère quand le CronJob se déclenche, sur quel nœud tourne son pod et comment sont montés les `hostPath`.
 
 > **🔮 Ton pari** — sur ce cluster kubeadm installé avec les réglages par défaut, combien de contrôles CIS seront en FAIL ?
 
@@ -120,9 +120,6 @@ grep "^\[FAIL\]" ~/campus-app/securite/module5/kube-bench-avant.txt
 
 > **💡** kube-bench v0.8.0 embarque le benchmark `cis-1.9` (Kubernetes 1.27 à 1.29), le plus proche du cluster 1.30 : le CronJob le force avec `--benchmark`.
 
-> **⚖️ Tu tranches** — qu'est-ce que le CIS Kubernetes Benchmark ?
-> A) Un outil de la CNCF qui mesure les performances du cluster · B) Un ensemble de recommandations de sécurité publié par le Center for Internet Security, vérifiable automatiquement · C) Une obligation légale européenne pour les clusters de production
->
 > **⭐ 🎭 Dans la peau de l'attaquant** — le namespace `audit` est en `privileged` : une porte pour toi ? Pourquoi est-ce acceptable ici, et à quelles conditions ?
 
 <details>
@@ -204,6 +201,19 @@ fails_kube_bench apres
 <summary><strong>💡 Indice : le scheduler ne redémarre pas</strong></summary>
 
 Une indentation cassée empêche le static pod de démarrer. Dans le shell du nœud : `crictl ps | grep scheduler`, puis restaure la sauvegarde (`cp /root/kube-scheduler.yaml.avant-atelier14 /etc/kubernetes/manifests/kube-scheduler.yaml`) et recommence.
+
+</details>
+
+<details>
+<summary>💬 Pour aller plus loin : 2 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)*
+> 1. Quand le CronJob se déclenche-t-il, et combien de rapports garde-t-il ?
+> 2. Sur quel nœud tourne le pod, et grâce à quels deux champs ?
+> 3. Pourquoi tous les montages `hostPath` sont-ils en `readOnly: true` ?
+
+> **⚖️ Tu tranches** *(étape 1)* — qu'est-ce que le CIS Kubernetes Benchmark ?
+> A) Un outil de la CNCF qui mesure les performances du cluster · B) Un ensemble de recommandations de sécurité publié par le Center for Internet Security, vérifiable automatiquement · C) Une obligation légale européenne pour les clusters de production
 
 </details>
 
@@ -295,8 +305,6 @@ docker run --rm --net host --pid host --userns host --cap-add audit_control -v /
 
 </details>
 
-> **🕵️ Enquête** — quelles options de ce `docker run` durci retrouves-tu, sous un autre nom, dans le `securityContext` et les `resources` de tes pods ?
-
 ### Étape 2 — Revoir la configuration du chart et des images
 
 ```bash
@@ -320,8 +328,6 @@ trivy config --quiet --severity HIGH,CRITICAL --format json --helm-values ~/camp
 
 **Résultat attendu :** le nombre d'échecs baisse fortement ; ceux qui restent sont à classer (corriger, planifier ou justifier). Pour l'image : un constat `DS-0002` (pas de `USER` non-root). Ton `securityContext` le compense ; la vraie correction (reconstruire l'image, atelier 02) reste à planifier.
 
-> **🕵️ Enquête** — choisis dans la sortie un échec qui reste sur le chart durci : à corriger, à planifier ou à justifier ? Sur quel critère ?
->
 > **⭐ 💥 Et si… tu n'analysais que `values.yaml` ?** Pourquoi analyser le chart **rendu avec tes surcouches** ?
 
 ### Étape 3 — Programmer la revue périodique des images
@@ -330,10 +336,19 @@ Le benchmark CIS est programmé (CronJob). Pour les images, un pipeline planifi�
 
 ▶️ **À faire :** ouvre `~/campus-app/.github/workflows/audit-images-hebdo.yml` dans VS Code et remplace les trois `<digest>` par ceux de `~/campus-app/campus-chart/values-digests.yaml`.
 
-> **🕵️ Enquête** — que fait ce workflow, quand, et dans quel cas échoue-t-il ?
->
 > **⭐ ⚖️ Tu tranches** — pourquoi automatiser les audits ?
 > A) Les audits manuels sont trop longs · B) Les configurations dérivent entre deux audits, et un audit qui dépend de la disponibilité de quelqu'un finit par ne plus être fait · C) C'est exigé par toutes les certifications
+
+<details>
+<summary>💬 Pour aller plus loin : 3 questions d'approfondissement</summary>
+
+> **🕵️ Enquête** *(étape 1)* — quelles options de ce `docker run` durci retrouves-tu, sous un autre nom, dans le `securityContext` et les `resources` de tes pods ?
+
+> **🕵️ Enquête** *(étape 2)* — choisis dans la sortie un échec qui reste sur le chart durci : à corriger, à planifier ou à justifier ? Sur quel critère ?
+
+> **🕵️ Enquête** *(étape 3)* — que fait ce workflow, quand, et dans quel cas échoue-t-il ?
+
+</details>
 
 ---
 
